@@ -1,27 +1,38 @@
-const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const authService = require('../services/authService');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'supersecretkey';
+// Le jeton vient du cookie httpOnly `token` (navigateur) ou, à défaut,
+// de l'en-tête `Authorization: Bearer <jeton>` (clients API, tests).
+const extractToken = (req) => {
+    if (req.cookies && req.cookies.token) return req.cookies.token;
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) return authHeader.slice(7).trim();
+    return null;
+};
 
 module.exports = (roles = []) => {
     // roles: string ou tableau de rôles autorisés
     if (typeof roles === 'string') roles = [roles];
     return async (req, res, next) => {
-        const authHeader = req.headers.authorization;
-        if (!authHeader || !authHeader.startsWith('Bearer ')) {
+        const token = extractToken(req);
+        if (!token) {
             return res.status(401).json({ message: 'Token manquant' });
         }
-        const token = authHeader.split(' ')[1];
+        let decoded;
         try {
-            const decoded = jwt.verify(token, JWT_SECRET);
-            req.user = await User.findById(decoded.id).select('-password');
-            if (!req.user) return res.status(401).json({ message: 'Utilisateur non trouvé' });
-            if (roles.length && !roles.includes(req.user.role)) {
-                return res.status(403).json({ message: 'Accès interdit' });
-            }
-            next();
+            decoded = authService.verifyToken(token);
         } catch (err) {
             return res.status(401).json({ message: 'Token invalide ou expiré' });
         }
+        try {
+            req.user = await User.findById(decoded.id).select('-password');
+        } catch (err) {
+            return next(err);
+        }
+        if (!req.user) return res.status(401).json({ message: 'Utilisateur non trouvé' });
+        if (roles.length && !roles.includes(req.user.role)) {
+            return res.status(403).json({ message: 'Accès interdit' });
+        }
+        next();
     };
-}; 
+};

@@ -6,7 +6,7 @@ const userSchema = new mongoose.Schema({
         type: String,
         trim: true,
         minlength: 2,
-        maxlength: 50,
+        maxlength: 100,
     },
     nickname: {
         type: String,

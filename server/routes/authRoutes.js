@@ -3,6 +3,7 @@ const router = express.Router();
 const validateInput = require('../middlewares/validateInput');
 const Joi = require('joi');
 const authController = require('../controllers/authController');
+const authJWT = require('../middlewares/authJWT');
 
 
 // Schémas de validation
@@ -10,6 +11,7 @@ const registerSchema = Joi.object({
     firstName: Joi.string().min(2).max(50).required(),
     lastName: Joi.string().min(2).max(50).required(),
     name: Joi.string().min(2).max(100).required(),
+    nickname: Joi.string().min(3).max(30),
     username: Joi.string().min(3).max(30).regex(/^[a-zA-Z0-9_.-]+$/).required(),
     email: Joi.string().email().required(),
     phone: Joi.string().required(),
@@ -59,6 +61,8 @@ const passwordUpdateSchema = Joi.object({
 router.post('/register', validateInput(registerSchema), authController.register);
 router.post('/login', validateInput(loginSchema), authController.login);
 router.post('/verify-otp', validateInput(otpSchema), authController.verifyOTP);
+router.post('/logout', authController.logout);
+router.get('/me', authJWT(), authController.me);
 
 // Password reset flow
 router.post('/request-password-reset', validateInput(passwordResetRequestSchema), authController.requestPasswordReset);

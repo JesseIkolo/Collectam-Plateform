@@ -14,14 +14,27 @@ const userSchema = new mongoose.Schema({
         minlength: 3,
         maxlength: 30
     },
+    firstName: {
+        type: String,
+        trim: true,
+        minlength: 2,
+        maxlength: 50,
+    },
+    lastName: {
+        type: String,
+        trim: true,
+        minlength: 2,
+        maxlength: 50,
+    },
     username: {
         type: String,
         trim: true,
         unique: true,
+        sparse: true,
         minlength: 3,
         maxlength: 30,
         match: [/^[a-zA-Z0-9_.-]+$/, 'Nom d\'utilisateur invalide'],
-        // non requis, mais unique
+        // non requis au niveau du modèle (la route d'inscription l'exige), mais unique
     },
     email: {
         type: String,
@@ -54,21 +67,11 @@ const userSchema = new mongoose.Schema({
         default: true,
     },
     avatarUrl: String,
-<<<<<<< Updated upstream
-    username: {
-        type: String,
-        required: true,
-        unique: true,
-        trim: true,
-        minlength: 3,
-        maxlength: 30,
-        match: [/^[a-zA-Z0-9_.-]+$/, 'Nom d\'utilisateur invalide'],
-=======
     type: {
         type: String,
         enum: ['domestique', 'entreprise'],
+        required: true,
         default: 'domestique',
->>>>>>> Stashed changes
     },
 }, { timestamps: true });
 

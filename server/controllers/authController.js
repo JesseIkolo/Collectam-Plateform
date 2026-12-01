@@ -70,7 +70,7 @@ const authService = require('../services/authService');
 exports.register = async (req, res) => {
     console.log('Register body:', req.body);
     try {
-        const { name, email, password, phone, nickname } = req.body;
+        const { name, email, password, phone, username, firstName, lastName, nickname, type } = req.body;
         // Vérifier unicité email, username, phone
         if (email) {
             const existingEmail = await User.findOne({ email });
@@ -80,8 +80,8 @@ exports.register = async (req, res) => {
                 });
             }
         }
-        if (req.body.username) {
-            const existingUsername = await User.findOne({ username: req.body.username });
+        if (username) {
+            const existingUsername = await User.findOne({ username });
             if (existingUsername) {
                 return res.status(409).json({
                     message: "Ce nom d'utilisateur est déjà utilisé. Veuillez en choisir un autre ou vous connecter."
@@ -94,7 +94,17 @@ exports.register = async (req, res) => {
                 message: "Ce numéro de téléphone est déjà utilisé. Veuillez en saisir un autre ou vous connecter."
             });
         }
-        const user = new User({ name, email, password, phone, nickname, username: req.body.username });
+        const user = new User({
+            name,
+            email,
+            password,
+            phone,
+            username,
+            firstName,
+            lastName,
+            nickname,
+            type
+        });
         await user.save();
         await authService.generateOTP(user); // Envoi OTP
         res.status(201).json({ message: 'Inscription réussie. Vérifiez votre téléphone pour l’OTP.' });

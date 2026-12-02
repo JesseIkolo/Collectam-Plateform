@@ -16,6 +16,9 @@ router.use('/matching', require('./matchingRoutes'));
 // Waiting list
 router.use('/waiting-list', require('./waitingUserRoutes'));
 
+// Pont WhatsApp (file des messages à envoyer, lue par l'extension du staff)
+router.use('/bridge', require('./bridgeRoutes'));
+
 // TODO: Ajouter d'autres routes (collecte, missions, véhicules, etc.)
 
 module.exports = router; 

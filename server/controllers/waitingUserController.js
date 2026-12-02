@@ -1,6 +1,8 @@
 const crypto = require('crypto');
 const Joi = require('joi');
 const WaitingUser = require('../models/WaitingUser');
+const config = require('../config/env');
+const messageService = require('../services/messageService');
 
 const schema = Joi.object({
     name: Joi.string().trim().min(2).max(80).required(),
@@ -10,6 +12,8 @@ const schema = Joi.object({
     email: Joi.string().trim().lowercase().email({ tlds: false }).allow('', null),
     referralCode: Joi.string().trim().uppercase().max(24).allow('', null),
     consent: Joi.boolean().valid(true).required(),
+    // Langue du site au moment de l'inscription, pour le message de confirmation.
+    lang: Joi.string().valid('fr', 'en', 'es').default('fr'),
     // Facultatif : envoyé seulement si la personne a choisi de partager sa position.
     location: Joi.object({
         lat: Joi.number().min(-90).max(90).required(),
@@ -107,6 +111,20 @@ exports.register = async (req, res) => {
         if (sponsor) await WaitingUser.updateOne({ _id: sponsor._id }, { $inc: { referralsCount: 1 } });
 
         const position = await WaitingUser.countDocuments({ quartierKey, registeredAt: { $lte: user.registeredAt } });
+
+        // Confirmation par WhatsApp. Un échec d'envoi ne doit pas faire échouer l'inscription.
+        try {
+            await messageService.send({
+                kind: 'waitlist',
+                phone: user.phone,
+                template: 'waitlistConfirmation',
+                lang: value.lang,
+                params: { firstName: firstNameOf(user.name), position, quartier: user.quartier, url: `${config.siteUrl}/i/${user.referralCode.toLowerCase()}` },
+                ttlMs: 7 * 24 * 60 * 60 * 1000,
+            });
+        } catch (err) {
+            console.error('Confirmation waitlist non mise en file:', err.message);
+        }
         return res.status(201).json({
             firstName: firstNameOf(user.name),
             quartier: user.quartier,

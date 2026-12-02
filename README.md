@@ -117,6 +117,10 @@ Dans le code, on n'écrit ni couleur ni dimension en dur : `bg-surface`, `text-s
 
 Si une base existante contient déjà la collection `waitingusers`, lancez `WaitingUser.syncIndexes()` une fois : l'index d'unicité de l'e-mail a changé (l'e-mail est devenu facultatif).
 
+### Messages WhatsApp
+
+Les codes de vérification et les confirmations de waitlist partent par WhatsApp, via une extension Chrome installée sur un poste de l'équipe : voir [`tools/whatsapp-bridge/README.md`](tools/whatsapp-bridge/README.md). Sans `BRIDGE_TOKEN` dans `server/.env`, rien n'est envoyé ; en développement, le message s'affiche dans la console de l'API.
+
 ## Secrets
 
 Aucun fichier `.env` ne doit être committé : ils sont ignorés par git, seuls les `.env.example` (sans valeurs) sont suivis.

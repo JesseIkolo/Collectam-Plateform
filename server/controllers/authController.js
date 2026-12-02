@@ -35,6 +35,10 @@ const publicUser = (user) => ({
     phone: user.phone,
     role: user.role,
     type: user.type,
+    profile: user.profile,
+    quartier: user.quartier,
+    landmark: user.landmark,
+    lang: user.lang,
 });
 
 const serverError = (res, scope, err) => {

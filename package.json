@@ -7,9 +7,10 @@
   ],
   "scripts": {
     "dev": "npm run dev -w @collectam/site",
-    "build": "npm run build -w @collectam/tokens && npm run build -w @collectam/site",
+    "build": "npm run build -w @collectam/tokens && npm run build -w @collectam/site && npm run build -w @collectam/app",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "dev:app": "npm run dev -w @collectam/app"
   },
   "engines": {
     "node": ">=20"

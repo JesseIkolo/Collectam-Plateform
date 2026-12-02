@@ -6,7 +6,7 @@ const messageService = require('./messageService');
 const CODE_TTL_MS = 10 * 60 * 1000; // le code vaut 10 minutes
 const RESEND_COOLDOWN_MS = 45 * 1000; // « Renvoyer le code dans 0:45 »
 const MAX_ATTEMPTS = 3; // « Code incorrect · 2 essais restants » après la première erreur
-const MAX_SENDS_PER_HOUR = 5;
+const MAX_SENDS_PER_HOUR = 3; // « 3 envois par heure maximum » (note de l'écran A3)
 const HOUR_MS = 60 * 60 * 1000;
 
 const hashCode = (phone, code) => crypto.createHmac('sha256', config.jwtSecret).update(`${phone}:${code}`).digest('hex');

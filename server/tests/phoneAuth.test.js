@@ -79,8 +79,8 @@ describe('POST /api/auth/phone/request', () => {
         expect(res.body.retryAfter).toBeLessThanOrEqual(45);
     });
 
-    it('limite à 5 codes par heure et par numéro', async () => {
-        for (let i = 0; i < 5; i += 1) {
+    it('limite à 3 codes par heure et par numéro', async () => {
+        for (let i = 0; i < 3; i += 1) {
             expect((await requestCode()).status).toBe(200);
             await allowResend();
         }
@@ -181,9 +181,9 @@ describe('POST /api/auth/phone/register', () => {
     });
 
     it('signale les champs manquants', async () => {
-        const res = await signUp({ name: '', quartier: '' });
+        const res = await signUp({ name: '', quartier: '', landmark: '' });
         expect(res.status).toBe(400);
-        expect(Object.keys(res.body.errors).sort()).toEqual(['name', 'quartier']);
+        expect(Object.keys(res.body.errors).sort()).toEqual(['landmark', 'name', 'quartier']);
     });
 
     it('ne crée pas deux comptes pour le même numéro', async () => {

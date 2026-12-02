@@ -8,6 +8,8 @@ Plateforme de collecte de déchets. Pilote : Douala (Cameroun), paiement par Mob
 |---|---|---|
 | `server/` | API REST : Node.js 20, Express 5, MongoDB (Mongoose 8) | Démarre, authentification testée |
 | `apps/site/` | Site public : landing, waitlist, page d'invitation. Vite, React, TypeScript, Tailwind | Relié à l'API de waitlist |
+| `apps/app/` | Application mobile (usager et collecteur) : inscription et connexion par code WhatsApp | Flow 1 fait, le reste arrive par sprint |
+| `packages/geo/` | Géolocalisation et quartiers de Douala, partagés par le site et l'application | Testé |
 | `packages/tokens/` | Jetons de design exportés de Figma : variables CSS et préréglage Tailwind | Généré, vérifié en CI |
 | `packages/ui/` | Composants React alignés sur les composants Figma | 24 composants, testés |
 | `webapp/` | Ancien back-office (Create React App, IBM Carbon) | Référence fonctionnelle, sera abandonné |
@@ -90,6 +92,14 @@ npm run dev
 
 Le site s'ouvre sur `http://localhost:3000`. En développement, `/api` est relayé vers l'API locale (`http://localhost:5000`) ; si elle écoute ailleurs, lancez `API_PROXY_TARGET=http://localhost:5050 npm run dev`.
 
+L'application mobile se lance à part, sur `http://localhost:3100` :
+
+```bash
+npm run dev:app
+```
+
+Sans `BRIDGE_TOKEN`, le code de vérification s'affiche dans la console de l'API.
+
 Autres commandes, à la racine : `npm run typecheck`, `npm test`, `npm run build`.
 
 | Variable (`apps/site/.env`) | Rôle |
@@ -123,7 +133,7 @@ Inscription et connexion mobile sans mot de passe (flow 1, écrans A3 à A6, B1 
 
 | Route | Rôle |
 |---|---|
-| `POST /api/auth/phone/request` | Envoie un code à 6 chiffres par WhatsApp. 45 s entre deux envois, 5 codes par heure et par numéro. |
+| `POST /api/auth/phone/request` | Envoie un code à 6 chiffres par WhatsApp. 45 s entre deux envois, 3 codes par heure et par numéro. |
 | `POST /api/auth/phone/verify` | Vérifie le code (3 essais, valable 10 min). Compte existant : session ouverte. Sinon : jeton d'inscription. |
 | `POST /api/auth/phone/register` | Crée le compte avec le jeton d'inscription (nom, profil, quartier, repère, position facultative). |
 | `POST /api/auth/refresh` | Renouvelle la session. Le jeton de rafraîchissement est remplacé à chaque appel. |

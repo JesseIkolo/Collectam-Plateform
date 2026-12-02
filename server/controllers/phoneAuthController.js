@@ -39,7 +39,8 @@ const registerSchema = Joi.object({
     name: Joi.string().trim().min(2).max(100).required(),
     profile: Joi.string().valid('menage', 'entreprise', 'collecteur').required(),
     quartier: Joi.string().trim().min(2).max(60).required(),
-    landmark: Joi.string().trim().max(160).allow('', null),
+    // Obligatoire : beaucoup de rues n'ont pas de nom (note de l'écran A5).
+    landmark: Joi.string().trim().min(3).max(160).required(),
     lang: Joi.string().valid('fr', 'en', 'es').default('fr'),
     location: Joi.object({
         lat: Joi.number().min(-90).max(90).required(),
@@ -132,7 +133,7 @@ exports.completeRegistration = async (req, res) => {
             type: value.profile === 'entreprise' ? 'entreprise' : 'domestique',
             role: value.profile === 'collecteur' ? 'collector' : 'user',
             quartier: value.quartier,
-            landmark: value.landmark || undefined,
+            landmark: value.landmark,
             lang: value.lang,
             location: value.location
                 ? { lat: Math.round(value.location.lat * 1000) / 1000, lng: Math.round(value.location.lng * 1000) / 1000, accuracy: Math.round(value.location.accuracy) }

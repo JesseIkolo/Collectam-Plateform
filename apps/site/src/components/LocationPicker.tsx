@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from "react";
 import { LocateFixed, MapPin } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button, Skeleton } from "@collectam/ui";
-import { lastGeoErrorDetail, locate, nearestQuartier, type GeoFailure, type Position } from "../lib/geo";
+import { lastGeoErrorDetail, locate, nearestQuartier, type GeoFailure, type Position } from "@collectam/geo";
 
 const LocationMap = lazy(() => import("./LocationMap"));
 

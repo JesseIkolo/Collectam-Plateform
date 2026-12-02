@@ -1,3 +1,4 @@
+import i18n from "../i18n";
 import { nationalDigits, type ErrorKey, type WaitlistErrors, type WaitlistValues } from "./waitlist";
 
 const base = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
@@ -45,6 +46,7 @@ export async function joinWaitlist(values: WaitlistValues): Promise<JoinResult> 
         referralCode: values.referralCode.trim() || undefined,
         consent: values.consent,
         location: values.location ?? undefined,
+        lang: i18n.language,
       }),
     });
   } catch {

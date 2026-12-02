@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const config = require('../config/env');
+const messageService = require('./messageService');
 
 const OTP_TTL_MS = 10 * 60 * 1000; // 10 min
 
@@ -9,7 +10,10 @@ module.exports = {
         const code = crypto.randomInt(100000, 1000000).toString();
         user.otp = { code, expiresAt: new Date(Date.now() + OTP_TTL_MS) };
         await user.save();
-        // TODO (sprint 2) : envoyer l'OTP par SMS/WhatsApp via notificationService.
+        // Le code part par WhatsApp via le pont ; l'entrée de la file expire avec le code.
+        if (user.phone) {
+            await messageService.send({ kind: 'otp', phone: user.phone, template: 'otp', params: { code }, ttlMs: OTP_TTL_MS });
+        }
         if (!config.isProduction && !config.isTest) {
             console.log(`[OTP] Envoyé à ${user.phone}: ${code}`);
         }

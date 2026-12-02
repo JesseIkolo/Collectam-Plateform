@@ -23,6 +23,10 @@ module.exports = {
     mongoUri: process.env.MONGO_URI || 'mongodb://localhost:27017/collectam',
     jwtSecret,
     jwtExpiresIn: '7d',
+    // Pont WhatsApp : jeton partagé avec l'extension Chrome du staff (voir tools/whatsapp-bridge).
+    bridgeToken: process.env.BRIDGE_TOKEN || '',
+    // Adresse publique du site, utilisée dans les liens envoyés par message.
+    siteUrl: (process.env.SITE_URL || 'http://localhost:3000').replace(/\/$/, ''),
     corsOrigins: (process.env.CORS_ORIGIN || '')
         .split(',')
         .map((o) => o.trim())

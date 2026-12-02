@@ -2,6 +2,7 @@ const User = require('../models/User');
 const authService = require('../services/authService');
 const otpService = require('../services/otpService');
 const config = require('../config/env');
+const sessionService = require('../services/sessionService');
 
 const COOKIE_OPTIONS = {
     httpOnly: true,
@@ -101,9 +102,14 @@ exports.login = async (req, res) => {
     }
 };
 
-exports.logout = (req, res) => {
-    res.clearCookie('token', COOKIE_OPTIONS);
-    res.json({ message: 'Déconnecté' });
+exports.logout = async (req, res) => {
+    try {
+        // Révoque aussi le jeton de rafraîchissement, s'il y en a un.
+        await sessionService.close(req, res);
+        res.json({ message: 'Déconnecté' });
+    } catch (err) {
+        serverError(res, 'Logout', err);
+    }
 };
 
 exports.me = (req, res) => {

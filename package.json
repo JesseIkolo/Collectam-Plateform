@@ -1,0 +1,17 @@
+{
+  "name": "collectam",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @collectam/site",
+    "build": "npm run build -w @collectam/tokens && npm run build -w @collectam/site",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

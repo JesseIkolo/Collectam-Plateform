@@ -7,7 +7,9 @@ Plateforme de collecte de déchets. Pilote : Douala (Cameroun), paiement par Mob
 | Dossier | Rôle | État |
 |---|---|---|
 | `server/` | API REST : Node.js 20, Express 5, MongoDB (Mongoose 8) | Démarre, authentification testée |
-| `cosmos-verse/` | Site public (landing, waitlist) : Vite, React, TypeScript, Tailwind | Se compile, pas encore relié à l'API |
+| `apps/site/` | Site public : landing, waitlist, page d'invitation. Vite, React, TypeScript, Tailwind | Relié à l'API de waitlist |
+| `packages/tokens/` | Jetons de design exportés de Figma : variables CSS et préréglage Tailwind | Généré, vérifié en CI |
+| `packages/ui/` | Composants React alignés sur les composants Figma | 24 composants, testés |
 | `webapp/` | Ancien back-office (Create React App, IBM Carbon) | Référence fonctionnelle, sera abandonné |
 | `collectamadmin/` | Vide | Sera supprimé |
 
@@ -74,21 +76,46 @@ npm test
 
 Les tests utilisent une base MongoDB en mémoire : aucun `mongod` n'est nécessaire. Le premier lancement télécharge le binaire MongoDB.
 
-## Démarrer le site public
+## Démarrer le front
+
+Le front est organisé en espaces de travail npm (`packages/*`, `apps/*`). Une seule installation, à la racine du dépôt :
 
 ```bash
-cd cosmos-verse
 npm install
-cp .env.example .env
+```
+
+```bash
 npm run dev
 ```
 
-Le site s'ouvre sur `http://localhost:3000`. Autres commandes : `npm run build`, `npm run typecheck`, `npm test`.
+Le site s'ouvre sur `http://localhost:3000`. En développement, `/api` est relayé vers l'API locale (`http://localhost:5000`) ; si elle écoute ailleurs, lancez `API_PROXY_TARGET=http://localhost:5050 npm run dev`.
 
-| Variable (`cosmos-verse/.env`) | Rôle |
+Autres commandes, à la racine : `npm run typecheck`, `npm test`, `npm run build`.
+
+| Variable (`apps/site/.env`) | Rôle |
 |---|---|
-| `VITE_PUBLIC_BUILDER_KEY` | Clé publique Builder.io. |
-| `PING_MESSAGE` | Message de la route de démonstration. |
+| `VITE_API_URL` | Adresse de l'API en production. Vide en développement. |
+| `API_PROXY_TARGET` | Cible du relais `/api` en développement. |
+
+### Jetons de design
+
+`packages/tokens/src/tokens.json` reprend les variables Figma (couleurs, espacements, rayons, durées, typographie). Après une modification, régénérez le CSS :
+
+```bash
+npm run build -w @collectam/tokens
+```
+
+Dans le code, on n'écrit ni couleur ni dimension en dur : `bg-surface`, `text-secondary`, `p-16`, `gap-8`, `rounded-lg`, `text-heading-h2`.
+
+### Waitlist
+
+| Route | Rôle |
+|---|---|
+| `POST /api/waiting-list` | Inscription : nom, numéro WhatsApp (+237), quartier, profil, e-mail facultatif, code de parrainage facultatif. Renvoie le prénom, la position dans le quartier et le code de parrainage. |
+| `GET /api/waiting-list/count` | Nombre d'inscrits. |
+| `GET /api/waiting-list/invite/:code` | Prénom du parrain, pour la page d'invitation `/i/:code`. |
+
+Si une base existante contient déjà la collection `waitingusers`, lancez `WaitingUser.syncIndexes()` une fois : l'index d'unicité de l'e-mail a changé (l'e-mail est devenu facultatif).
 
 ## Secrets
 
@@ -96,4 +123,4 @@ Aucun fichier `.env` ne doit être committé : ils sont ignorés par git, seuls 
 
 ## Intégration continue
 
-`.github/workflows/ci.yml` s'exécute sur chaque pull request et sur les branches `main` et `development` : installation, lint s'il existe, tests de l'API ; vérification des types, tests et compilation du site.
+`.github/workflows/ci.yml` s'exécute sur chaque pull request et sur les branches `main` et `development` : installation, lint s'il existe, tests de l'API ; vérification des types, tests et compilation du front (jetons, composants, site).

@@ -140,3 +140,7 @@ vite.config.ts.timestamp-*
 
 # env
 .env    
+# Espaces de travail
+node_modules
+dist
+storybook-static

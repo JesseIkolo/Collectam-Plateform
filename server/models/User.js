@@ -38,7 +38,6 @@ const userSchema = new mongoose.Schema({
     },
     email: {
         type: String,
-        unique: true,
         lowercase: true,
         trim: true,
         match: [/^\S+@\S+\.\S+$/, 'Email invalide'],
@@ -56,8 +55,23 @@ const userSchema = new mongoose.Schema({
     phone: {
         type: String,
         required: true,
+        unique: true,
         trim: true,
     },
+    // Renseigné quand le numéro a été confirmé par un code.
+    phoneVerifiedAt: Date,
+    // Profil choisi à l'inscription mobile (écran A2).
+    profile: { type: String, enum: ['menage', 'entreprise', 'collecteur'] },
+    quartier: { type: String, trim: true, maxlength: 60 },
+    // Point de repère, indispensable quand la rue n'a pas de nom.
+    landmark: { type: String, trim: true, maxlength: 160 },
+    // Position partagée volontairement, arrondie à environ 100 m.
+    location: {
+        lat: { type: Number, min: -90, max: 90 },
+        lng: { type: Number, min: -180, max: 180 },
+        accuracy: { type: Number, min: 0 },
+    },
+    lang: { type: String, enum: ['fr', 'en', 'es'], default: 'fr' },
     otp: {
         code: String,
         expiresAt: Date,
@@ -74,6 +88,9 @@ const userSchema = new mongoose.Schema({
         default: 'domestique',
     },
 }, { timestamps: true });
+
+// L'e-mail est facultatif (inscription par téléphone) : l'unicité ne porte que sur les e-mails renseignés.
+userSchema.index({ email: 1 }, { unique: true, partialFilterExpression: { email: { $type: 'string' } } });
 
 // Hash du mot de passe avant sauvegarde
 userSchema.pre('save', async function (next) {

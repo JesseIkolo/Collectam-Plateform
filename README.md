@@ -117,6 +117,22 @@ Dans le code, on n'écrit ni couleur ni dimension en dur : `bg-surface`, `text-s
 
 Si une base existante contient déjà la collection `waitingusers`, lancez `WaitingUser.syncIndexes()` une fois : l'index d'unicité de l'e-mail a changé (l'e-mail est devenu facultatif).
 
+### Connexion par téléphone
+
+Inscription et connexion mobile sans mot de passe (flow 1, écrans A3 à A6, B1 et B2).
+
+| Route | Rôle |
+|---|---|
+| `POST /api/auth/phone/request` | Envoie un code à 6 chiffres par WhatsApp. 45 s entre deux envois, 5 codes par heure et par numéro. |
+| `POST /api/auth/phone/verify` | Vérifie le code (3 essais, valable 10 min). Compte existant : session ouverte. Sinon : jeton d'inscription. |
+| `POST /api/auth/phone/register` | Crée le compte avec le jeton d'inscription (nom, profil, quartier, repère, position facultative). |
+| `POST /api/auth/refresh` | Renouvelle la session. Le jeton de rafraîchissement est remplacé à chaque appel. |
+| `POST /api/auth/logout` | Ferme la session. |
+
+La session tient dans deux cookies `httpOnly` : `token` (accès, 15 minutes) et `refresh` (30 jours, envoyé seulement à `/api/auth`). Si un ancien jeton de rafraîchissement est rejoué, toute la connexion est fermée.
+
+Si une base existante contient déjà des comptes, lancez `User.syncIndexes()` une fois : le téléphone devient unique et l'e-mail facultatif.
+
 ### Messages WhatsApp
 
 Les codes de vérification et les confirmations de waitlist partent par WhatsApp, via une extension Chrome installée sur un poste de l'équipe : voir [`tools/whatsapp-bridge/README.md`](tools/whatsapp-bridge/README.md). Sans `BRIDGE_TOKEN` dans `server/.env`, rien n'est envoyé ; en développement, le message s'affiche dans la console de l'API.

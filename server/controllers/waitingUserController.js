@@ -33,13 +33,7 @@ const fieldMessages = {
     location: 'La position transmise n’est pas valide.',
 };
 
-// « 6 99 12 34 56 », « 699123456 », « +237 699 12 34 56 » → « +237699123456 ».
-const normalizePhone = (raw) => {
-    let digits = String(raw).replace(/\D/g, '');
-    if (digits.startsWith('00237')) digits = digits.slice(5);
-    else if (digits.startsWith('237') && digits.length === 12) digits = digits.slice(3);
-    return /^6\d{8}$/.test(digits) ? `+237${digits}` : null;
-};
+const { normalizeCameroonPhone: normalizePhone } = require('../utils/phone');
 
 const quartierKeyOf = (quartier) =>
     quartier.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

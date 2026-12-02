@@ -4,6 +4,7 @@ const validateInput = require('../middlewares/validateInput');
 const Joi = require('joi');
 const authController = require('../controllers/authController');
 const authJWT = require('../middlewares/authJWT');
+const phoneAuthController = require('../controllers/phoneAuthController');
 
 
 // Schémas de validation
@@ -63,6 +64,12 @@ router.post('/login', validateInput(loginSchema), authController.login);
 router.post('/verify-otp', validateInput(otpSchema), authController.verifyOTP);
 router.post('/logout', authController.logout);
 router.get('/me', authJWT(), authController.me);
+
+// Téléphone, sans mot de passe (inscription et connexion mobile)
+router.post('/phone/request', phoneAuthController.requestCode);
+router.post('/phone/verify', phoneAuthController.verifyCode);
+router.post('/phone/register', phoneAuthController.completeRegistration);
+router.post('/refresh', phoneAuthController.refresh);
 
 // Password reset flow
 router.post('/request-password-reset', validateInput(passwordResetRequestSchema), authController.requestPasswordReset);

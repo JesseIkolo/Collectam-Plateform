@@ -9,32 +9,34 @@ export interface Position {
 export type GeoFailure = "denied" | "blocked" | "unavailable" | "timeout" | "unsupported" | "outside";
 
 /**
- * Centres approximatifs des quartiers de Douala, pour proposer un quartier à partir d'une position.
- * Valeurs indicatives, à vérifier sur le terrain avant le lancement : la personne peut toujours corriger.
+ * Centres des quartiers de Douala, pour proposer un quartier à partir d'une position.
+ * Source : OpenStreetMap (Nominatim), relevé le 2 décembre 2026. © contributeurs OpenStreetMap, licence ODbL.
+ * À confirmer sur le terrain : Kotto est la moyenne de trois lieux nommés « Kotto », et PK14 est
+ * très proche de Logbessou dans OpenStreetMap. La personne peut toujours corriger le quartier proposé.
  */
 export const QUARTIER_COORDS: { name: string; lat: number; lng: number }[] = [
-  { name: "Akwa", lat: 4.05, lng: 9.7 },
-  { name: "Bali", lat: 4.035, lng: 9.705 },
-  { name: "Bassa", lat: 4.03, lng: 9.75 },
-  { name: "Bépanda", lat: 4.065, lng: 9.73 },
-  { name: "Bonabéri", lat: 4.075, lng: 9.67 },
-  { name: "Bonamoussadi", lat: 4.09, lng: 9.74 },
-  { name: "Bonanjo", lat: 4.04, lng: 9.69 },
-  { name: "Bonapriso", lat: 4.025, lng: 9.7 },
-  { name: "Cité des Palmiers", lat: 4.07, lng: 9.76 },
-  { name: "Deïdo", lat: 4.065, lng: 9.71 },
-  { name: "Kotto", lat: 4.095, lng: 9.76 },
-  { name: "Logbessou", lat: 4.1, lng: 9.79 },
-  { name: "Logpom", lat: 4.095, lng: 9.775 },
-  { name: "Makepe", lat: 4.08, lng: 9.755 },
-  { name: "Ndogbong", lat: 4.05, lng: 9.755 },
-  { name: "Ndokoti", lat: 4.045, lng: 9.74 },
-  { name: "New Bell", lat: 4.03, lng: 9.715 },
-  { name: "Nyalla", lat: 4.03, lng: 9.79 },
-  { name: "PK8", lat: 4.06, lng: 9.77 },
-  { name: "PK14", lat: 4.085, lng: 9.83 },
-  { name: "Village", lat: 4.02, lng: 9.77 },
-  { name: "Yassa", lat: 4.0, lng: 9.81 },
+  { name: "Akwa", lat: 4.0525, lng: 9.6963 },
+  { name: "Bali", lat: 4.04, lng: 9.693 },
+  { name: "Bassa", lat: 4.0459, lng: 9.729 },
+  { name: "Bépanda", lat: 4.0565, lng: 9.7227 },
+  { name: "Bonabéri", lat: 4.0822, lng: 9.665 },
+  { name: "Bonamoussadi", lat: 4.0944, lng: 9.7394 },
+  { name: "Bonanjo", lat: 4.043, lng: 9.6865 },
+  { name: "Bonapriso", lat: 4.0256, lng: 9.693 },
+  { name: "Cité des Palmiers", lat: 4.0543, lng: 9.7641 },
+  { name: "Deïdo", lat: 4.0638, lng: 9.7152 },
+  { name: "Kotto", lat: 4.0938, lng: 9.7577 },
+  { name: "Logbessou", lat: 4.0811, lng: 9.797 },
+  { name: "Logpom", lat: 4.0769, lng: 9.7712 },
+  { name: "Makepe", lat: 4.0638, lng: 9.741 },
+  { name: "Ndogbong", lat: 4.0645, lng: 9.7521 },
+  { name: "Ndokoti", lat: 4.0434, lng: 9.7437 },
+  { name: "New Bell", lat: 4.0315, lng: 9.7058 },
+  { name: "Nyalla", lat: 4.0334, lng: 9.7744 },
+  { name: "PK8", lat: 4.047, lng: 9.7578 },
+  { name: "PK14", lat: 4.0788, lng: 9.7937 },
+  { name: "Village", lat: 4.0118, lng: 9.7294 },
+  { name: "Yassa", lat: 3.9913, lng: 9.8104 },
 ];
 
 /** Centre de Douala, vue par défaut de la carte. */

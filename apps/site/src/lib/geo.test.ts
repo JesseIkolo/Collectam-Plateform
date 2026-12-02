@@ -4,8 +4,9 @@ import { QUARTIERS } from "./waitlist";
 
 describe("nearestQuartier", () => {
   it("renvoie le quartier dont le centre est le plus proche", () => {
-    expect(nearestQuartier({ lat: 4.0895, lng: 9.7405 })).toBe("Bonamoussadi");
-    expect(nearestQuartier({ lat: 4.0405, lng: 9.6905 })).toBe("Bonanjo");
+    expect(nearestQuartier({ lat: 4.094, lng: 9.74 })).toBe("Bonamoussadi");
+    expect(nearestQuartier({ lat: 4.0432, lng: 9.6862 })).toBe("Bonanjo");
+    expect(nearestQuartier({ lat: 4.0436, lng: 9.7435 })).toBe("Ndokoti");
   });
 
   it("ne propose rien hors de Douala", () => {

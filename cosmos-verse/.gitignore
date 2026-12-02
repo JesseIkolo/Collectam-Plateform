@@ -24,4 +24,8 @@ dist-ssr
 *.sw?
 
 .config/
-!.env
+
+# Variables d'environnement : jamais dans le dépôt
+.env
+.env.*
+!.env.example

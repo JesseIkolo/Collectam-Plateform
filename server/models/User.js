@@ -4,10 +4,15 @@ const bcrypt = require('bcryptjs');
 const userSchema = new mongoose.Schema({
     name: {
         type: String,
-        required: true,
         trim: true,
         minlength: 2,
-        maxlength: 50,
+        maxlength: 100,
+    },
+    nickname: {
+        type: String,
+        trim: true,
+        minlength: 3,
+        maxlength: 30
     },
     firstName: {
         type: String,
@@ -21,9 +26,18 @@ const userSchema = new mongoose.Schema({
         minlength: 2,
         maxlength: 50,
     },
+    username: {
+        type: String,
+        trim: true,
+        unique: true,
+        sparse: true,
+        minlength: 3,
+        maxlength: 30,
+        match: [/^[a-zA-Z0-9_.-]+$/, 'Nom d\'utilisateur invalide'],
+        // non requis au niveau du modèle (la route d'inscription l'exige), mais unique
+    },
     email: {
         type: String,
-        required: true,
         unique: true,
         lowercase: true,
         trim: true,
@@ -31,7 +45,6 @@ const userSchema = new mongoose.Schema({
     },
     password: {
         type: String,
-        required: true,
         minlength: 8,
         select: false,
     },
@@ -42,6 +55,7 @@ const userSchema = new mongoose.Schema({
     },
     phone: {
         type: String,
+        required: true,
         trim: true,
     },
     otp: {
@@ -53,15 +67,6 @@ const userSchema = new mongoose.Schema({
         default: true,
     },
     avatarUrl: String,
-    username: {
-        type: String,
-        required: true,
-        unique: true,
-        trim: true,
-        minlength: 3,
-        maxlength: 30,
-        match: [/^[a-zA-Z0-9_.-]+$/, 'Nom d\'utilisateur invalide'],
-    },
     type: {
         type: String,
         enum: ['domestique', 'entreprise'],

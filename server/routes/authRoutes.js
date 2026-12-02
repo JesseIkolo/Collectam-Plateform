@@ -5,6 +5,7 @@ const Joi = require('joi');
 const authController = require('../controllers/authController');
 const authJWT = require('../middlewares/authJWT');
 const phoneAuthController = require('../controllers/phoneAuthController');
+const webAuthController = require('../controllers/webAuthController');
 
 
 // Schémas de validation
@@ -70,6 +71,13 @@ router.post('/phone/request', phoneAuthController.requestCode);
 router.post('/phone/verify', phoneAuthController.verifyCode);
 router.post('/phone/register', phoneAuthController.completeRegistration);
 router.post('/refresh', phoneAuthController.refresh);
+
+// Espaces professionnels (web) : mot de passe, puis code par WhatsApp
+router.post('/web/login', webAuthController.login);
+router.post('/web/resend', webAuthController.resend);
+router.post('/web/verify', webAuthController.verify);
+router.post('/web/password/request', webAuthController.requestPasswordReset);
+router.post('/web/password/reset', webAuthController.resetPassword);
 
 // Password reset flow
 router.post('/request-password-reset', validateInput(passwordResetRequestSchema), authController.requestPasswordReset);

@@ -8,6 +8,8 @@ const refreshTokenSchema = new mongoose.Schema({
     tokenHash: { type: String, required: true, unique: true },
     family: { type: String, required: true, index: true },
     userAgent: { type: String, maxlength: 300 },
+    // Faux quand « Rester connecté » est décoché : la session s'arrête à la fermeture du navigateur.
+    persistent: { type: Boolean, default: true },
     revokedAt: Date,
     expiresAt: { type: Date, required: true },
 }, { timestamps: { createdAt: true, updatedAt: false } });

@@ -1,0 +1,13 @@
+@import "@fontsource-variable/familjen-grotesk";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@collectam/tokens/tokens.css";
+@import "../src/styles.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-display: "Familjen Grotesk Variable", "Familjen Grotesk", "IBM Plex Sans", system-ui, sans-serif;
+}

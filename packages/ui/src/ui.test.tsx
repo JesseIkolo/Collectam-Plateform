@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { Button, Checkbox, Dialog, FilterBar, IconButton, PhoneField, TextField } from "./index";
+import { useState } from "react";
+import { Button, Checkbox, Dialog, FilterBar, IconButton, OtpInput, PhoneField, RadioCardGroup, TextField } from "./index";
 
 describe("Button", () => {
   it("déclenche onClick", async () => {
@@ -74,5 +75,49 @@ describe("Dialog", () => {
     expect(screen.getByRole("dialog", { name: "Rejoindre la waitlist" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+});
+
+function Otp({ onComplete }: { onComplete: (v: string) => void }) {
+  const [value, setValue] = useState("");
+  return <OtpInput label="Code à 6 chiffres" digitLabel={(n) => `Chiffre ${n}`} value={value} onChange={setValue} onComplete={onComplete} />;
+}
+
+describe("OtpInput", () => {
+  it("avance de case en case et prévient quand le code est complet", async () => {
+    const onComplete = vi.fn();
+    render(<Otp onComplete={onComplete} />);
+    await userEvent.click(screen.getByLabelText("Chiffre 1"));
+    await userEvent.keyboard("482913");
+    expect(onComplete).toHaveBeenCalledWith("482913");
+    expect(screen.getByLabelText("Chiffre 6")).toHaveValue("3");
+  });
+
+  it("accepte un code collé et ignore ce qui n'est pas un chiffre", async () => {
+    const onComplete = vi.fn();
+    render(<Otp onComplete={onComplete} />);
+    await userEvent.click(screen.getByLabelText("Chiffre 1"));
+    await userEvent.paste("Code : 48 29 13");
+    expect(onComplete).toHaveBeenCalledWith("482913");
+  });
+
+  it("efface la case précédente avec Retour arrière", async () => {
+    const onComplete = vi.fn();
+    render(<Otp onComplete={onComplete} />);
+    await userEvent.click(screen.getByLabelText("Chiffre 1"));
+    await userEvent.keyboard("48{Backspace}");
+    expect(screen.getByLabelText("Chiffre 1")).toHaveValue("4");
+    expect(screen.getByLabelText("Chiffre 2")).toHaveValue("");
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+});
+
+describe("RadioCardGroup", () => {
+  it("expose un choix unique", async () => {
+    const onValueChange = vi.fn();
+    render(<RadioCardGroup label="Vous êtes" value="menage" onValueChange={onValueChange} options={[{ value: "menage", title: "Ménage" }, { value: "collecteur", title: "Collecteur" }]} />);
+    expect(screen.getByRole("radio", { name: "Ménage" })).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(screen.getByRole("radio", { name: "Collecteur" }));
+    expect(onValueChange).toHaveBeenCalledWith("collecteur");
   });
 });

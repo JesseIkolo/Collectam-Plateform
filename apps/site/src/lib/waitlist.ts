@@ -1,4 +1,4 @@
-import { QUARTIER_COORDS, type Position } from "./geo";
+import { QUARTIER_COORDS, type Position } from "@collectam/geo";
 
 export type Profile = "menage" | "entreprise" | "collecteur";
 

@@ -1,0 +1,11 @@
+{
+  "name": "Collectam",
+  "short_name": "Collectam",
+  "description": "Demandez une collecte, signalez un dépôt sauvage et suivez tout depuis votre téléphone.",
+  "lang": "fr",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f8f9",
+  "theme_color": "#024ccf",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

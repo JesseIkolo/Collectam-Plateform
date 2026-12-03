@@ -1,25 +1,15 @@
+import type { MapReport, MapStats, PublicStatus } from "@collectam/map/reports";
+
 const base = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 
 /** Adresse de l'application mobile, où se fait le signalement. Vide tant qu'elle n'est pas ouverte au public. */
 export const APP_URL = (import.meta.env.VITE_APP_URL || (import.meta.env.DEV ? "http://localhost:3100" : "")).replace(/\/$/, "");
 
-export const WASTE_TYPES = ["menagers", "plastiques", "encombrants", "gravats", "vegetaux", "electroniques", "dangereux"] as const;
-export type WasteType = (typeof WASTE_TYPES)[number];
+// Familles de repères, couleurs et filtre : communs au site et à l'application.
+export { filterByType, KIND_COLOR, kindOf, MARKER_KINDS, WASTE_TYPES, type MapReport, type MapStats, type MarkerKind, type PublicStatus, type WasteType } from "@collectam/map/reports";
+
 export type Volume = "sacs" | "brouette" | "camion";
 export type Place = "voie_publique" | "caniveau" | "ecole";
-/** Seuls les signalements vérifiés par l'équipe sont publics. */
-export type PublicStatus = "valide" | "assigne" | "nettoye";
-
-export interface MapReport {
-  id: string;
-  lat: number;
-  lng: number;
-  types: WasteType[];
-  status: PublicStatus;
-  quartier?: string;
-  createdAt: string;
-}
-export interface MapStats { reported: number; cleaned: number; quartiers: number }
 export interface MapPoint extends MapReport { volume: Volume; place?: Place; confirmations: number }
 
 /** Carte publique, ou null si l'API ne répond pas. */
@@ -45,28 +35,8 @@ export async function getMapPoint(id: string): Promise<MapPoint | null> {
   }
 }
 
-export type MarkerKind = "reported" | "assigned" | "cleaned" | "danger";
-
-/** Famille du repère, comme dans la légende. Tant que le dépôt est là, le danger prime sur le statut. */
-export function kindOf(report: Pick<MapReport, "status" | "types">): MarkerKind {
-  if (report.status === "nettoye") return "cleaned";
-  if (report.types.includes("dangereux")) return "danger";
-  return report.status === "assigne" ? "assigned" : "reported";
-}
-
-/** Couleur de chaque famille : une variable de jeton, lue par la carte. */
-export const KIND_COLOR: Record<MarkerKind, string> = {
-  reported: "--color-text-warning",
-  assigned: "--color-bg-brand",
-  cleaned: "--color-bg-eco",
-  danger: "--color-bg-danger",
-};
-
 /** Nombre d'étapes franchies sur quatre : signalé, vérifié, pris en charge, nettoyé. */
 export const stepsDone = (status: PublicStatus): number => ({ valide: 2, assigne: 3, nettoye: 4 })[status];
-
-export const filterByType = <T extends Pick<MapReport, "types">>(reports: T[], type: WasteType | "all"): T[] =>
-  type === "all" ? reports : reports.filter((r) => r.types.includes(type));
 
 /** « il y a 12 minutes », « il y a 3 jours » : dans la langue de la page. */
 export function ago(iso: string, lang: string, now = Date.now()): string {

@@ -138,8 +138,8 @@ describe('doublons', () => {
         const { body } = await send(first.auth);
         const second = await makeUser();
         const url = `/api/reports/${body.report.id}/confirm`;
-        expect((await request(app).post(url).set(second.auth)).body.confirmations).toBe(1);
-        expect((await request(app).post(url).set(second.auth)).body.confirmations).toBe(1);
+        expect((await request(app).post(url).set(second.auth)).body).toEqual({ confirmations: 1, already: false });
+        expect((await request(app).post(url).set(second.auth)).body).toEqual({ confirmations: 1, already: true });
         expect((await request(app).post(url).set(first.auth)).status).toBe(400);
     });
 });

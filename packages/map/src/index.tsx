@@ -13,6 +13,8 @@ export interface MapMarker extends LatLng {
 export interface MapViewProps {
   /** Point sur lequel centrer la carte. La carte s'y replace quand il change. */
   center: LatLng;
+  /** À changer pour recentrer sur le même point, quand la personne a déplacé la carte entre-temps. */
+  recenterKey?: number;
   zoom?: number;
   /**
    * "view" : lecture seule. "tap" : un appui place le repère.
@@ -43,7 +45,7 @@ const ATTRIBUTION = env.VITE_MAP_ATTRIBUTION || '&copy; <a href="https://www.ope
 const cssVar = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
 /** Carte Leaflet. À charger à la demande (React.lazy) : elle pèse environ 45 Ko compressés. */
-export default function MapView({ center, zoom = 15, mode = "view", position, markers, selectedId, wheelZoom = false, zoomPosition = "topleft", onPick, onMarkerClick, label, className }: MapViewProps) {
+export default function MapView({ center, recenterKey, zoom = 15, mode = "view", position, markers, selectedId, wheelZoom = false, zoomPosition = "topleft", onPick, onMarkerClick, label, className }: MapViewProps) {
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const positionLayer = useRef<L.LayerGroup | null>(null);
@@ -62,7 +64,10 @@ export default function MapView({ center, zoom = 15, mode = "view", position, ma
     map.on("click", (e) => { if (handlers.current.mode === "tap") handlers.current.onPick?.(e.latlng.lat, e.latlng.lng); });
     map.on("moveend", () => { if (handlers.current.mode === "center") { const c = map.getCenter(); handlers.current.onPick?.(c.lat, c.lng); } });
     mapRef.current = map;
-    return () => { map.remove(); mapRef.current = null; };
+    // Leaflet ne suit que la taille de la fenêtre : on le prévient quand un panneau voisin change celle de la carte.
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => map.invalidateSize());
+    resize?.observe(ref.current);
+    return () => { resize?.disconnect(); map.remove(); mapRef.current = null; };
   }, []);
 
   // Recentrage demandé par l'écran (position GPS trouvée, par exemple).
@@ -71,7 +76,7 @@ export default function MapView({ center, zoom = 15, mode = "view", position, ma
     if (!map) return;
     const current = map.getCenter();
     if (Math.abs(current.lat - center.lat) > 1e-6 || Math.abs(current.lng - center.lng) > 1e-6) map.setView([center.lat, center.lng], Math.max(map.getZoom(), zoom));
-  }, [center.lat, center.lng, zoom]);
+  }, [center.lat, center.lng, zoom, recenterKey]);
 
   useEffect(() => {
     const layer = positionLayer.current;

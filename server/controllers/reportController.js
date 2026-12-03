@@ -140,9 +140,11 @@ exports.confirm = async (req, res) => {
         const report = await Report.findOne({ _id: req.params.id, status: { $in: Report.OPEN_STATUSES } });
         if (!report) return res.status(404).json({ message: 'Signalement introuvable' });
         if (String(report.reporter) === String(req.user._id)) return res.status(400).json({ message: 'C’est votre propre signalement.', reason: 'own' });
+        // « already » : la personne avait déjà confirmé ce dépôt, le compte ne bouge pas.
+        const already = report.confirmations.some((id) => String(id) === String(req.user._id));
         await Report.updateOne({ _id: report._id }, { $addToSet: { confirmations: req.user._id } });
         const fresh = await Report.findById(report._id);
-        return res.json({ confirmations: fresh.confirmations.length });
+        return res.json({ confirmations: fresh.confirmations.length, already });
     } catch (err) {
         return serverError(res, 'Confirm', err);
     }

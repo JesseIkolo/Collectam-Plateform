@@ -8,6 +8,8 @@ export default defineConfig({
   server: {
     port: 3100,
     proxy: {
+      // Photos servies par l'API.
+      "/uploads": { target: process.env.API_PROXY_TARGET || "http://localhost:5000", changeOrigin: true },
       "/api": {
         target: process.env.API_PROXY_TARGET || "http://localhost:5000",
         changeOrigin: true,

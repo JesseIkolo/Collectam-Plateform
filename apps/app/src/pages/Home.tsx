@@ -1,4 +1,4 @@
-import { ChevronRight, Truck } from "lucide-react";
+import { ChevronRight, Megaphone, Truck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Avatar } from "@collectam/ui";
@@ -26,6 +26,17 @@ export default function Home() {
         <h2 className="font-display text-heading-h4">{t("home.soonTitle")}</h2>
         <p className="text-body-s text-on-dark-secondary">{user.quartier ? t("home.soonText", { quartier: user.quartier }) : t("home.soonTextNoQuartier")}</p>
       </div>
+      <Link to="/signaler" className="ct-state ct-focus flex items-center gap-16 rounded-lg border border-default bg-surface p-16">
+        <span className="flex size-48 shrink-0 items-center justify-center rounded-full bg-warning-subtle text-warning" aria-hidden="true"><Megaphone size={24} /></span>
+        <span className="flex min-w-0 flex-1 flex-col gap-4">
+          <span className="text-label-l text-primary">{t("home.report")}</span>
+          <span className="text-caption text-secondary">{t("home.reportText")}</span>
+        </span>
+        <ChevronRight size={20} className="shrink-0 text-icon-secondary" aria-hidden="true" />
+      </Link>
+      <Link to="/signalements" className="ct-state ct-focus flex min-h-[56px] items-center justify-between rounded-lg border border-default bg-surface px-16 text-label-l text-primary">
+        {t("home.myReports")} <ChevronRight size={20} className="text-icon-secondary" aria-hidden="true" />
+      </Link>
       <Link to="/profil" className="ct-state ct-focus flex min-h-[56px] items-center justify-between rounded-lg border border-default bg-surface px-16 text-label-l text-primary">
         {t("home.account")} <ChevronRight size={20} className="text-icon-secondary" aria-hidden="true" />
       </Link>

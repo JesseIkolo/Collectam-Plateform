@@ -2,9 +2,9 @@ import { lazy, Suspense, useState } from "react";
 import { LocateFixed, MapPin } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button, Skeleton } from "@collectam/ui";
-import { lastGeoErrorDetail, locate, nearestQuartier, type GeoFailure, type Position } from "@collectam/geo";
+import { DOUALA, lastGeoErrorDetail, locate, nearestQuartier, type GeoFailure, type Position } from "@collectam/geo";
 
-const LocationMap = lazy(() => import("./LocationMap"));
+const MapView = lazy(() => import("@collectam/map"));
 
 export interface LocationPickerProps {
   position: Position | null;
@@ -68,7 +68,7 @@ export function LocationPicker({ position, onLocated, onCleared }: LocationPicke
       {showMap ? (
         <>
           <Suspense fallback={<Skeleton className="h-[220px] w-full rounded-md" />}>
-            <LocationMap position={position} label={t("geo.mapLabel")} onPick={pick} />
+            <MapView center={position ?? DOUALA} zoom={position ? 15 : 12} mode="tap" position={position} onPick={pick} label={t("geo.mapLabel")} className="h-[220px] w-full rounded-md border border-default" />
           </Suspense>
           <p className="text-body-s text-primary" role="status">
             {!position ? t("geo.pickHint") : !quartier ? t("geo.pickHint") : manual ? t("geo.foundManual", { quartier }) : t("geo.found", { quartier, accuracy: position.accuracy })}

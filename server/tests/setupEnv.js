@@ -6,3 +6,5 @@ process.env.JWT_SECRET = crypto.randomBytes(48).toString('hex');
 process.env.CORS_ORIGIN = 'http://localhost:3000';
 process.env.BRIDGE_TOKEN = crypto.randomBytes(32).toString('hex');
 process.env.SITE_URL = 'https://collectam.test';
+// Les photos des tests vont dans un dossier temporaire, jamais dans server/uploads.
+process.env.UPLOAD_DIR = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'collectam-test-'));

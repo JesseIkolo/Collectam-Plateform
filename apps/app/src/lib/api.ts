@@ -2,6 +2,9 @@ import type { Position } from "@collectam/geo";
 
 const base = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 
+/** Adresse complète d'un fichier servi par l'API (photo de signalement). */
+export const fileUrl = (path: string) => `${base}${path}`;
+
 export type Profile = "menage" | "entreprise" | "collecteur";
 
 export interface User {
@@ -51,6 +54,59 @@ async function call<T>(path: string, { method = "GET", body, renew = false }: Ca
   return data as T;
 }
 
+/** Envoi d'un formulaire avec fichiers. Même renouvellement de session que `call`. */
+async function callForm<T>(path: string, form: () => FormData, renew = true): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${base}/api${path}`, { method: "POST", credentials: "include", body: form() });
+  } catch {
+    throw new ApiError(0, "network");
+  }
+  if (res.status === 401 && renew) {
+    await call("/auth/refresh", { method: "POST" });
+    return callForm<T>(path, form, false);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, typeof data.reason === "string" ? data.reason : res.status === 429 ? "limit" : "generic", data);
+  return data as T;
+}
+
+export type WasteType = "menagers" | "plastiques" | "encombrants" | "gravats" | "vegetaux" | "electroniques" | "dangereux";
+export type Volume = "sacs" | "brouette" | "camion";
+export type Place = "voie_publique" | "caniveau" | "ecole";
+export type Hazard = "medical" | "chimique" | "piles" | "inconnu";
+export type ReportStatus = "en_verification" | "valide" | "assigne" | "nettoye" | "rejete" | "doublon";
+
+export interface Report {
+  id: string;
+  lat: number;
+  lng: number;
+  quartier?: string;
+  landmark?: string;
+  photos: string[];
+  types: WasteType[];
+  volume: Volume;
+  status: ReportStatus;
+  rejectionReason?: string;
+  confirmations: number;
+  createdAt: string;
+}
+
+export interface NearbyReport { id: string; types: WasteType[]; confirmations: number; createdAt: string; distance: number; mine: boolean }
+
+export interface ReportDraft {
+  lat: number;
+  lng: number;
+  accuracy: number;
+  quartier?: string | null;
+  landmark?: string;
+  types: WasteType[];
+  volume: Volume;
+  place?: Place | null;
+  hazard?: Hazard | null;
+  comment?: string;
+}
+
 export interface CodeSent { channel: "whatsapp"; expiresIn: number; resendIn: number }
 export type Verified =
   | { registered: true; user: User }
@@ -72,4 +128,14 @@ export const api = {
   register: (data: Registration) => call<{ user: User; fromWaitlist: boolean }>("/auth/phone/register", { method: "POST", body: data }),
   me: () => call<{ user: User }>("/auth/me", { renew: true }),
   logout: () => call<{ message: string }>("/auth/logout", { method: "POST" }),
+  nearbyReports: (lat: number, lng: number) => call<{ reports: NearbyReport[] }>(`/reports/nearby?lat=${lat}&lng=${lng}`, { renew: true }),
+  confirmReport: (id: string) => call<{ confirmations: number }>(`/reports/${id}/confirm`, { method: "POST", renew: true }),
+  myReports: () => call<{ reports: Report[] }>("/reports/mine", { renew: true }),
+  createReport: (draft: ReportDraft, photos: Blob[]) =>
+    callForm<{ report: Report }>("/reports", () => {
+      const form = new FormData();
+      form.append("data", JSON.stringify(draft));
+      photos.forEach((photo, i) => form.append("photos", photo, `photo-${i + 1}.jpg`));
+      return form;
+    }),
 };

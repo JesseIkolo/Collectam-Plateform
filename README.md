@@ -10,6 +10,7 @@ Plateforme de collecte de déchets. Pilote : Douala (Cameroun), paiement par Mob
 | `apps/site/` | Site public : landing, waitlist, page d'invitation. Vite, React, TypeScript, Tailwind | Relié à l'API de waitlist |
 | `apps/app/` | Application mobile (usager et collecteur) : inscription et connexion par code WhatsApp | Flow 1 fait, le reste arrive par sprint |
 | `apps/console/` | Console web : back-office et espaces professionnels, menu à gauche | Connexion en deux étapes faite, rubriques à venir |
+| `packages/map/` | Carte Leaflet partagée, fonds de carte configurables | Utilisée par le site et l'application |
 | `packages/geo/` | Géolocalisation et quartiers de Douala, partagés par le site et l'application | Testé |
 | `packages/tokens/` | Jetons de design exportés de Figma : variables CSS et préréglage Tailwind | Généré, vérifié en CI |
 | `packages/ui/` | Composants React alignés sur les composants Figma | 24 composants, testés |
@@ -167,6 +168,21 @@ Numéro et mot de passe, puis code par WhatsApp (flow 1, écrans C1, C2, C4 et C
 | `POST /api/auth/web/resend` | Renvoie le code de la seconde étape. |
 | `POST /api/auth/web/password/request` | Mot de passe oublié : envoie un code si le compte existe, même réponse sinon. |
 | `POST /api/auth/web/password/reset` | Nouveau mot de passe (12 caractères, une lettre et un chiffre, différent des 3 derniers). Ferme les autres sessions. |
+
+### Signalements Instawaste
+
+Signalement d'un dépôt sauvage avec position et photos (flow 3, écrans S1 à S7).
+
+| Route | Rôle |
+|---|---|
+| `POST /api/reports` | Crée un signalement : 1 à 3 photos (JPEG, PNG ou WebP, 2 Mo chacune), position, types, volume. 10 par jour et par personne. |
+| `GET /api/reports/nearby` | Dépôts déjà signalés à moins de 50 m, pour éviter les doublons. |
+| `POST /api/reports/:id/confirm` | « C'est le même dépôt » : une confirmation par personne. |
+| `GET /api/reports/mine` | Mes signalements et leur suivi. |
+| `GET /api/reports/map` | Carte publique, sans connexion : seulement les signalements vérifiés, sans photo ni auteur. |
+| `GET /api/reports` et `PATCH /api/reports/:id/status` | Modération, réservée à l'équipe : valider, rejeter avec un motif, marquer en doublon. |
+
+Les photos sont stockées dans `server/uploads` (ignoré par git). La cible de production est Cloudflare R2 : seul `server/services/storageService.js` est à compléter. Les fonds de carte viennent d'OpenStreetMap pour les essais ; en production, renseigner `VITE_MAP_TILES_URL` et `VITE_MAP_ATTRIBUTION`.
 
 ### Messages WhatsApp
 

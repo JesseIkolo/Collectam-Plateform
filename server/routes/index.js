@@ -16,6 +16,8 @@ router.use('/matching', require('./matchingRoutes'));
 // Waiting list
 router.use('/waiting-list', require('./waitingUserRoutes'));
 
+// Signalements Instawaste
+router.use('/reports', require('./reportRoutes'));
 // Pont WhatsApp (file des messages à envoyer, lue par l'extension du staff)
 router.use('/bridge', require('./bridgeRoutes'));
 

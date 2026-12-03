@@ -27,6 +27,9 @@ module.exports = {
     bridgeToken: process.env.BRIDGE_TOKEN || '',
     // Adresse publique du site, utilisée dans les liens envoyés par message.
     siteUrl: (process.env.SITE_URL || 'http://localhost:3000').replace(/\/$/, ''),
+    // Fichiers envoyés (photos de signalement). Pilote « disk » : dossier local. « r2 » arrivera avec les clés Cloudflare.
+    storageDriver: process.env.STORAGE_DRIVER || 'disk',
+    uploadDir: process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads'),
     corsOrigins: (process.env.CORS_ORIGIN || '')
         .split(',')
         .map((o) => o.trim())

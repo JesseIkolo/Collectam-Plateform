@@ -11,6 +11,8 @@ import Details from "./pages/Details";
 import Home from "./pages/Home";
 import PhoneEntry from "./pages/PhoneEntry";
 import ProfileChoice from "./pages/ProfileChoice";
+import Reports from "./pages/Reports";
+import ReportWizard from "./pages/ReportWizard";
 import Welcome from "./pages/Welcome";
 
 function Loading() {
@@ -58,6 +60,8 @@ export default function App() {
             <Route path="/connexion/code" element={<Guest><CodeEntry mode="login" /></Guest>} />
             <Route path="/accueil" element={<Private><Home /></Private>} />
             <Route path="/profil" element={<Private><Account /></Private>} />
+            <Route path="/signaler" element={<Private><ReportWizard /></Private>} />
+            <Route path="/signalements" element={<Private><Reports /></Private>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

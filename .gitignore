@@ -144,3 +144,6 @@ vite.config.ts.timestamp-*
 node_modules
 dist
 storybook-static
+
+# Photos envoyées en développement
+server/uploads

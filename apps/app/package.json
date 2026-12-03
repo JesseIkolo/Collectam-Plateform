@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@collectam/geo": "*",
+    "@collectam/map": "*",
     "@collectam/tokens": "*",
     "@collectam/ui": "*",
     "@fontsource-variable/familjen-grotesk": "^5.1.0",

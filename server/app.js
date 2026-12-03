@@ -21,7 +21,7 @@ app.use(cors({
             callback(new Error('CORS_NOT_ALLOWED'));
         }
     },
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
 }));
 
@@ -33,7 +33,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use(helmet());
 
 // Fichiers statiques (ex : images, documents)
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use('/uploads', express.static(config.uploadDir, { index: false, dotfiles: 'deny', setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff') }));
 
 if (!config.isTest) {
     // Rate limiting (100 requêtes / 15 min / IP)

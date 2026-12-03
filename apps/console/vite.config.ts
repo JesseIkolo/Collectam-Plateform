@@ -15,6 +15,8 @@ export default defineConfig({
         // sinon il faudrait ajouter ce port à CORS_ORIGIN pour le seul développement.
         configure: (proxy) => proxy.on("proxyReq", (req) => req.removeHeader("origin")),
       },
+      // Photos des signalements, servies par l'API.
+      "/uploads": { target: process.env.API_PROXY_TARGET || "http://localhost:5000", changeOrigin: true },
     },
   },
   build: { outDir: "dist" },

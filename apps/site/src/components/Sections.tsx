@@ -1,5 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import { Avatar, Button, Eyebrow, Faq, Logo } from "@collectam/ui";
 import { PhonePreview } from "./PhonePreview";
 import { LanguageSwitcher } from "./SiteHeader";
@@ -36,6 +37,36 @@ export function Hero({ count, onJoin }: { count: number | null; onJoin: (profile
         </div>
       </div>
       <PhonePreview />
+    </section>
+  );
+}
+
+/** Figma : W1 · Bloc Instawaste. Les points et le classement arrivent avec les récompenses. */
+export function InstawasteTeaser() {
+  const { t } = useTranslation();
+  return (
+    <section id="instawaste" className={`${container} scroll-mt-24 pb-64 lg:pb-96`}>
+      <div className="grid gap-32 rounded-2xl border border-default bg-surface p-24 md:p-48 lg:grid-cols-2 lg:gap-64">
+        <div className="flex flex-col items-start gap-24">
+          <Eyebrow tone="brand">{t("teaser.eyebrow")}</Eyebrow>
+          <h2 className="font-display text-heading-h2 text-primary">{t("teaser.title")}</h2>
+          <p className="text-body-l text-secondary">{t("teaser.text")}</p>
+          <Link to="/instawaste" className="ct-state ct-focus inline-flex h-[56px] items-center gap-12 rounded-full bg-brand px-24 text-label-l text-on-brand hover:bg-brand-hover">
+            {t("teaser.cta")} <ArrowRight size={20} aria-hidden="true" />
+          </Link>
+        </div>
+        <ol className="flex flex-col gap-24 self-center">
+          {(["1", "2", "3"] as const).map((n) => (
+            <li key={n} className="flex gap-16">
+              <span aria-hidden="true" className="flex size-40 shrink-0 items-center justify-center rounded-full bg-brand-subtle font-display text-label-l text-brand">{n}</span>
+              <div className="flex flex-col gap-4">
+                <p className="text-label-l text-primary">{t(`teaser.s${n}Title`)}</p>
+                <p className="text-body-s text-secondary">{t(`teaser.s${n}Text`)}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
     </section>
   );
 }
@@ -109,6 +140,7 @@ export function SiteFooter({ onJoin }: { onJoin?: () => void }) {
           <nav aria-label={t("nav.footer")} className="flex flex-wrap items-center gap-x-24 gap-y-8">
             <a href="/#impact" className="ct-focus rounded-xs hover:text-on-ink">{t("nav.impact")}</a>
             <a href="/#questions" className="ct-focus rounded-xs hover:text-on-ink">{t("nav.questions")}</a>
+            <Link to="/instawaste" className="ct-focus rounded-xs hover:text-on-ink">{t("nav.instawaste")}</Link>
             <LanguageSwitcher onDark />
           </nav>
         </div>

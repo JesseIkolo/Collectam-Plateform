@@ -18,6 +18,7 @@ const photos = (req, res, next) => upload.array('photos', 3)(req, res, (err) => 
 
 // Carte publique : sans connexion.
 router.get('/map', reportController.map);
+router.get('/map/:id', reportController.mapPoint);
 
 router.post('/', authJWT(), photos, reportController.create);
 router.get('/nearby', authJWT(), reportController.nearby);

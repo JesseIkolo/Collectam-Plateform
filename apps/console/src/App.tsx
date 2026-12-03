@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router-dom";
 import { EmptyState, Spinner } from "@collectam/ui";
+import { isStaff } from "./lib/api";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { ChallengeProvider } from "./lib/challenge";
 import Dashboard from "./pages/Dashboard";
@@ -9,6 +10,8 @@ import Forgot from "./pages/Forgot";
 import Login from "./pages/Login";
 import Reset from "./pages/Reset";
 import TwoFactor from "./pages/TwoFactor";
+
+const Moderation = lazy(() => import("./pages/Moderation"));
 
 function Loading() {
   const { t } = useTranslation();
@@ -19,6 +22,14 @@ function Private({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   if (user === undefined) return <Loading />;
   return user ? <>{children}</> : <Navigate to="/connexion" replace />;
+}
+
+/** Rubriques de l'équipe Collectam. Un autre compte professionnel revient à son tableau de bord. */
+function Staff({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  if (user === undefined) return <Loading />;
+  if (!user) return <Navigate to="/connexion" replace />;
+  return isStaff(user) ? <Suspense fallback={<Loading />}>{children}</Suspense> : <Navigate to="/" replace />;
 }
 
 function Guest({ children }: { children: ReactNode }) {
@@ -43,6 +54,7 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<Private><Dashboard /></Private>} />
+            <Route path="/signalements" element={<Staff><Moderation /></Staff>} />
             <Route path="/connexion" element={<Guest><Login /></Guest>} />
             <Route path="/verification" element={<Guest><TwoFactor /></Guest>} />
             <Route path="/mot-de-passe-oublie" element={<Guest><Forgot /></Guest>} />

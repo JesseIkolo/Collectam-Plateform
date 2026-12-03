@@ -7,10 +7,10 @@ Plateforme de collecte de déchets. Pilote : Douala (Cameroun), paiement par Mob
 | Dossier | Rôle | État |
 |---|---|---|
 | `server/` | API REST : Node.js 20, Express 5, MongoDB (Mongoose 8) | Démarre, authentification testée |
-| `apps/site/` | Site public : landing, waitlist, page d'invitation. Vite, React, TypeScript, Tailwind | Relié à l'API de waitlist |
+| `apps/site/` | Site public : landing, waitlist, page d'invitation, carte Instawaste. Vite, React, TypeScript, Tailwind | Relié à l'API de waitlist et à la carte publique |
 | `apps/app/` | Application mobile (usager et collecteur) : inscription et connexion par code WhatsApp | Flow 1 fait, le reste arrive par sprint |
-| `apps/console/` | Console web : back-office et espaces professionnels, menu à gauche | Connexion en deux étapes faite, rubriques à venir |
-| `packages/map/` | Carte Leaflet partagée, fonds de carte configurables | Utilisée par le site et l'application |
+| `apps/console/` | Console web : back-office et espaces professionnels, menu à gauche | Connexion en deux étapes et modération des signalements faites |
+| `packages/map/` | Carte Leaflet partagée, fonds de carte configurables | Utilisée par le site, l'application et la console |
 | `packages/geo/` | Géolocalisation et quartiers de Douala, partagés par le site et l'application | Testé |
 | `packages/tokens/` | Jetons de design exportés de Figma : variables CSS et préréglage Tailwind | Généré, vérifié en CI |
 | `packages/ui/` | Composants React alignés sur les composants Figma | 24 composants, testés |
@@ -171,18 +171,21 @@ Numéro et mot de passe, puis code par WhatsApp (flow 1, écrans C1, C2, C4 et C
 
 ### Signalements Instawaste
 
-Signalement d'un dépôt sauvage avec position et photos (flow 3, écrans S1 à S7).
+Signalement d'un dépôt sauvage avec position et photos (flow 3, écrans S1 à S7), carte publique sur le site (`/instawaste`, écrans W1 à W3) et modération dans la console (`/signalements`, écran BO1).
 
 | Route | Rôle |
 |---|---|
 | `POST /api/reports` | Crée un signalement : 1 à 3 photos (JPEG, PNG ou WebP, 2 Mo chacune), position, types, volume. 10 par jour et par personne. |
-| `GET /api/reports/nearby` | Dépôts déjà signalés à moins de 50 m, pour éviter les doublons. |
+| `GET /api/reports/nearby` | Dépôts déjà signalés à moins de 50 m, pour éviter les doublons. L'équipe peut élargir jusqu'à 200 m (`radius`) pour retrouver l'original d'un doublon. |
 | `POST /api/reports/:id/confirm` | « C'est le même dépôt » : une confirmation par personne. |
 | `GET /api/reports/mine` | Mes signalements et leur suivi. |
-| `GET /api/reports/map` | Carte publique, sans connexion : seulement les signalements vérifiés, sans photo ni auteur. |
-| `GET /api/reports` et `PATCH /api/reports/:id/status` | Modération, réservée à l'équipe : valider, rejeter avec un motif, marquer en doublon. |
+| `GET /api/reports/map` | Carte publique, sans connexion : seulement les signalements vérifiés, sans photo ni auteur, avec les chiffres (signalés, nettoyés, quartiers). |
+| `GET /api/reports/map/:id` | Fiche publique d'un point : types, volume, statut, confirmations. Ni photo, ni auteur, ni texte libre. |
+| `GET /api/reports` et `PATCH /api/reports/:id/status` | Modération, réservée à l'équipe : file par statut avec sa taille et l'historique de l'auteur ; valider, rejeter avec un motif, marquer en doublon. |
 
 Les photos sont stockées dans `server/uploads` (ignoré par git). La cible de production est Cloudflare R2 : seul `server/services/storageService.js` est à compléter. Les fonds de carte viennent d'OpenStreetMap pour les essais ; en production, renseigner `VITE_MAP_TILES_URL` et `VITE_MAP_ATTRIBUTION`.
+
+Sur la carte du site, le bouton « Signaler un dépôt » mène à l'application mobile : renseigner `VITE_APP_URL` dans `apps/site/.env`. Sans cette adresse, le bouton propose la waitlist.
 
 ### Messages WhatsApp
 

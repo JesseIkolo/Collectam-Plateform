@@ -4,6 +4,7 @@ const Report = require('../models/Report');
 const storage = require('../services/storageService');
 
 const DUPLICATE_RADIUS_M = 50;
+const STAFF_RADIUS_MAX_M = 200;
 const DAILY_LIMIT = 10;
 const STAFF = ['manager', 'admin'];
 
@@ -111,10 +112,15 @@ exports.nearby = async (req, res) => {
         if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
             return res.status(400).json({ message: 'Position invalide.' });
         }
-        const found = await Report.find({ ...near(lat, lng, DUPLICATE_RADIUS_M), status: { $in: Report.OPEN_STATUSES } }).limit(3);
+        // L'équipe cherche plus large pour rattacher un doublon : jusqu'à 200 m.
+        const staff = STAFF.includes(req.user.role);
+        const asked = Number(req.query.radius);
+        const radius = staff && Number.isFinite(asked) ? Math.min(Math.max(asked, DUPLICATE_RADIUS_M), STAFF_RADIUS_MAX_M) : DUPLICATE_RADIUS_M;
+        const found = await Report.find({ ...near(lat, lng, radius), status: { $in: Report.OPEN_STATUSES } }).limit(staff ? 10 : 3);
         return res.json({
             reports: found.map((r) => ({
                 id: r.id,
+                quartier: r.quartier,
                 types: r.types,
                 status: r.status,
                 confirmations: r.confirmations.length,
@@ -165,13 +171,46 @@ exports.get = async (req, res) => {
 // Carte publique : uniquement les signalements vérifiés, sans photo ni auteur.
 exports.map = async (req, res) => {
     try {
-        const reports = await Report.find({ status: { $in: Report.PUBLIC_STATUSES } }).sort({ createdAt: -1 }).limit(500).select('location types status quartier createdAt');
+        const visible = { status: { $in: Report.PUBLIC_STATUSES } };
+        const [reports, reported, cleaned, quartiers] = await Promise.all([
+            Report.find(visible).sort({ createdAt: -1 }).limit(500).select('location types status quartier createdAt'),
+            Report.countDocuments(visible),
+            Report.countDocuments({ status: 'nettoye' }),
+            Report.distinct('quartier', { ...visible, quartier: { $nin: [null, ''] } }),
+        ]);
         res.set('Cache-Control', 'public, max-age=60');
         return res.json({
             reports: reports.map((r) => ({ id: r.id, lat: r.location.coordinates[1], lng: r.location.coordinates[0], types: r.types, status: r.status, quartier: r.quartier, createdAt: r.createdAt })),
+            stats: { reported, cleaned, quartiers: quartiers.length },
         });
     } catch (err) {
         return serverError(res, 'Map', err);
+    }
+};
+
+// Fiche publique d'un point de la carte. Ni photo (visages et plaques non floutés),
+// ni auteur, ni texte libre : le repère et le commentaire peuvent désigner quelqu'un.
+exports.mapPoint = async (req, res) => {
+    try {
+        const report = mongoose.isValidObjectId(req.params.id) ? await Report.findOne({ _id: req.params.id, status: { $in: Report.PUBLIC_STATUSES } }) : null;
+        if (!report) return res.status(404).json({ message: 'Signalement introuvable' });
+        res.set('Cache-Control', 'public, max-age=60');
+        return res.json({
+            report: {
+                id: report.id,
+                lat: report.location.coordinates[1],
+                lng: report.location.coordinates[0],
+                types: report.types,
+                volume: report.volume,
+                place: report.place,
+                status: report.status,
+                quartier: report.quartier,
+                confirmations: report.confirmations.length,
+                createdAt: report.createdAt,
+            },
+        });
+    } catch (err) {
+        return serverError(res, 'MapPoint', err);
     }
 };
 
@@ -179,9 +218,27 @@ exports.map = async (req, res) => {
 exports.list = async (req, res) => {
     try {
         const status = Report.STATUSES.includes(req.query.status) ? req.query.status : 'en_verification';
-        const reports = await Report.find({ status }).sort({ createdAt: 1 }).limit(100).populate('reporter', 'name phone');
+        const [reports, byStatus] = await Promise.all([
+            Report.find({ status }).sort({ createdAt: 1 }).limit(100).populate('reporter', 'name profile'),
+            Report.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+        ]);
+        // Historique de chaque auteur : combien de signalements, combien retenus par l'équipe.
+        const authors = [...new Set(reports.filter((r) => r.reporter).map((r) => String(r.reporter._id)))].map((id) => new mongoose.Types.ObjectId(id));
+        const history = await Report.aggregate([
+            { $match: { reporter: { $in: authors } } },
+            { $group: { _id: '$reporter', total: { $sum: 1 }, validated: { $sum: { $cond: [{ $in: ['$status', Report.PUBLIC_STATUSES] }, 1, 0] } } } },
+        ]);
+        const historyOf = new Map(history.map((h) => [String(h._id), { total: h.total, validated: h.validated }]));
+        const counts = Object.fromEntries(Report.STATUSES.map((s) => [s, 0]));
+        for (const row of byStatus) if (row._id in counts) counts[row._id] = row.count;
         return res.json({
-            reports: reports.map((r) => ({ ...view(r, null), accuracy: r.accuracy, reporter: r.reporter ? { name: r.reporter.name, phone: r.reporter.phone } : null })),
+            reports: reports.map((r) => ({
+                ...view(r, null),
+                accuracy: r.accuracy,
+                // Le numéro de l'auteur ne sert pas à la décision : il n'est pas transmis.
+                reporter: r.reporter ? { name: r.reporter.name, profile: r.reporter.profile, ...(historyOf.get(String(r.reporter._id)) || { total: 0, validated: 0 }) } : null,
+            })),
+            counts,
         });
     } catch (err) {
         return serverError(res, 'List', err);

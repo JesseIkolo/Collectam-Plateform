@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from "react";
-import { LayoutDashboard, LogOut } from "lucide-react";
+import { CircleAlert, LayoutDashboard, LogOut } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { NavLink, useNavigate } from "react-router-dom";
 import { Avatar, cn, Logo } from "@collectam/ui";
-import type { User } from "../lib/api";
+import { isStaff, type User } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { LanguageSwitcher } from "./AuthLayout";
 
@@ -22,7 +22,10 @@ export function Shell({ user, children }: { user: User; children: ReactNode }) {
   const { logout } = useAuth();
   const [busy, setBusy] = useState(false);
   // Seules les rubriques qui existent sont listées ; les suivantes arrivent par sprint.
-  const items = [{ to: "/", label: t("shell.dashboard"), icon: LayoutDashboard }];
+  const items = [
+    { to: "/", label: t("shell.dashboard"), icon: LayoutDashboard },
+    ...(isStaff(user) ? [{ to: "/signalements", label: t("shell.reports"), icon: CircleAlert }] : []),
+  ];
 
   const out = async () => {
     setBusy(true);

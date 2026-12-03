@@ -1,6 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 import { Button, cn, Logo } from "@collectam/ui";
 import { LANGUAGES } from "../i18n";
 
@@ -51,6 +51,9 @@ export function SiteHeader({ onJoin }: { onJoin?: () => void }) {
             {item.label}
           </a>
         ))}
+        <NavLink to="/instawaste" className={({ isActive }) => cn("ct-state ct-focus rounded-full px-16 py-8 text-label-m", isActive ? "bg-inverse text-inverse" : "text-primary")}>
+          {t("nav.instawaste")}
+        </NavLink>
       </nav>
       <div className="flex items-center gap-8">
         <LanguageSwitcher />

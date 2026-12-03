@@ -1,5 +1,8 @@
 const base = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 
+/** Adresse complète d'un fichier servi par l'API (photo d'un signalement). */
+export const fileUrl = (path: string) => `${base}${path}`;
+
 export interface User {
   id: string;
   name: string;
@@ -16,7 +19,7 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(path: string, { method = "GET", body, renew = false }: { method?: "GET" | "POST"; body?: unknown; renew?: boolean } = {}): Promise<T> {
+async function call<T>(path: string, { method = "GET", body, renew = false }: { method?: "GET" | "POST" | "PATCH"; body?: unknown; renew?: boolean } = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${base}/api${path}`, {
@@ -41,6 +44,39 @@ export type LoginResult =
   | { twoFactor: false; user: User }
   | { twoFactor: true; challengeToken: string; maskedPhone: string; resendIn: number };
 
+export type WasteType = "menagers" | "plastiques" | "encombrants" | "gravats" | "vegetaux" | "electroniques" | "dangereux";
+export type Volume = "sacs" | "brouette" | "camion";
+export type Place = "voie_publique" | "caniveau" | "ecole";
+export type Hazard = "medical" | "chimique" | "piles" | "inconnu";
+export type ReportStatus = "en_verification" | "valide" | "assigne" | "nettoye" | "rejete" | "doublon";
+
+/** Signalement tel que le voit l'équipe : avec ses photos, son auteur et l'historique de celui-ci. */
+export interface ModerationReport {
+  id: string;
+  lat: number;
+  lng: number;
+  /** Précision annoncée par l'appareil, en mètres ; 0 quand le repère a été placé à la main. */
+  accuracy: number;
+  quartier?: string;
+  landmark?: string;
+  photos: string[];
+  types: WasteType[];
+  volume: Volume;
+  place?: Place;
+  hazard?: Hazard;
+  comment?: string;
+  status: ReportStatus;
+  rejectionReason?: string;
+  confirmations: number;
+  createdAt: string;
+  reporter: { name: string; profile?: string; total: number; validated: number } | null;
+}
+export interface NearbyReport { id: string; quartier?: string; types: WasteType[]; status: ReportStatus; confirmations: number; createdAt: string; distance: number }
+export type Decision = { status: "valide" } | { status: "rejete"; reason: string } | { status: "doublon"; duplicateOf: string };
+
+/** Rayon de recherche de l'original d'un doublon, en mètres. */
+export const DUPLICATE_SEARCH_M = 150;
+
 export const api = {
   login: (phone: string, password: string, remember: boolean, lang: string) => call<LoginResult>("/auth/web/login", { method: "POST", body: { phone, password, remember, lang } }),
   verify: (challengeToken: string, code: string, trustDevice: boolean) => call<{ user: User }>("/auth/web/verify", { method: "POST", body: { challengeToken, code, trustDevice } }),
@@ -49,7 +85,13 @@ export const api = {
   resetPassword: (phone: string, code: string, password: string) => call<{ user: User }>("/auth/web/password/reset", { method: "POST", body: { phone, code, password } }),
   me: () => call<{ user: User }>("/auth/me", { renew: true }),
   logout: () => call<{ message: string }>("/auth/logout", { method: "POST" }),
+  reports: (status: ReportStatus) => call<{ reports: ModerationReport[]; counts: Record<ReportStatus, number> }>(`/reports?status=${status}`, { renew: true }),
+  review: (id: string, decision: Decision) => call<{ report: { id: string; status: ReportStatus } }>(`/reports/${id}/status`, { method: "PATCH", body: decision, renew: true }),
+  nearbyReports: (lat: number, lng: number) => call<{ reports: NearbyReport[] }>(`/reports/nearby?lat=${lat}&lng=${lng}&radius=${DUPLICATE_SEARCH_M}`, { renew: true }),
 };
 
 /** Comptes admis dans la console : équipe Collectam et entreprises. */
+/** Équipe Collectam : seule à modérer. */
+export const isStaff = (user: User) => ["admin", "manager"].includes(user.role);
+
 export const isProfessional = (user: User) => ["admin", "manager"].includes(user.role) || user.profile === "entreprise";

@@ -172,6 +172,33 @@ describe('lecture', () => {
         expect(res.body.reports).toHaveLength(1);
         expect(Object.keys(res.body.reports[0]).sort()).toEqual(['createdAt', 'id', 'lat', 'lng', 'quartier', 'status', 'types']);
     });
+
+    it('la carte publique donne ses chiffres : signalés, nettoyés, quartiers', async () => {
+        const { auth } = await makeUser();
+        const a = await send(auth);
+        const b = await send(auth, { ...valid, quartier: 'Akwa', lat: 4.0525, lng: 9.6963 });
+        await send(auth, { ...valid, quartier: 'Makepe', lat: 4.0817, lng: 9.7545 });
+        await Report.updateOne({ _id: a.body.report.id }, { status: 'valide' });
+        await Report.updateOne({ _id: b.body.report.id }, { status: 'nettoye' });
+        const res = await request(app).get('/api/reports/map');
+        // Le troisième est encore en vérification : il ne compte nulle part.
+        expect(res.body.stats).toEqual({ reported: 2, cleaned: 1, quartiers: 2 });
+    });
+
+    it('la fiche publique d’un point n’existe qu’après vérification, sans photo, auteur ni texte libre', async () => {
+        const first = await makeUser();
+        const second = await makeUser();
+        const { body } = await send(first.auth);
+        const url = `/api/reports/map/${body.report.id}`;
+        expect((await request(app).get(url)).status).toBe(404);
+        await Report.updateOne({ _id: body.report.id }, { status: 'valide' });
+        await request(app).post(`/api/reports/${body.report.id}/confirm`).set(second.auth);
+        const res = await request(app).get(url);
+        expect(res.status).toBe(200);
+        expect(res.body.report).toMatchObject({ quartier: 'Ndokoti', volume: 'camion', place: 'voie_publique', status: 'valide', confirmations: 1 });
+        expect(Object.keys(res.body.report).sort()).toEqual(['confirmations', 'createdAt', 'id', 'lat', 'lng', 'place', 'quartier', 'status', 'types', 'volume']);
+        expect((await request(app).get('/api/reports/map/pas-un-identifiant')).status).toBe(404);
+    });
 });
 
 describe('modération', () => {
@@ -188,10 +215,42 @@ describe('modération', () => {
         const created = await send(auth);
         const queue = await request(app).get('/api/reports').set(staff.auth);
         expect(queue.body.reports).toHaveLength(1);
-        expect(queue.body.reports[0].reporter.phone).toMatch(/^\+237/);
+        // L'équipe voit qui signale, pas son numéro.
+        expect(queue.body.reports[0].reporter).toEqual({ name: expect.any(String), total: 1, validated: 0 });
         const res = await request(app).patch(`/api/reports/${created.body.report.id}/status`).set(staff.auth).send({ status: 'valide' });
         expect(res.body.report.status).toBe('valide');
         expect((await request(app).get('/api/reports/map')).body.reports).toHaveLength(1);
+    });
+
+    it('donne la taille de chaque file et l’historique de l’auteur', async () => {
+        const first = await makeUser();
+        const second = await makeUser();
+        const staff = await makeUser('manager');
+        const a = await send(first.auth);
+        await send(first.auth, { ...valid, quartier: 'Akwa', lat: 4.0525, lng: 9.6963 });
+        await send(second.auth, { ...valid, quartier: 'Makepe', lat: 4.0817, lng: 9.7545 });
+        await Report.updateOne({ _id: a.body.report.id }, { status: 'valide' });
+        const res = await request(app).get('/api/reports').set(staff.auth);
+        expect(res.body.counts).toEqual({ en_verification: 2, valide: 1, assigne: 0, nettoye: 0, rejete: 0, doublon: 0 });
+        expect(res.body.reports).toHaveLength(2);
+        const fromFirst = res.body.reports.find((r) => r.quartier === 'Akwa');
+        expect(fromFirst.reporter).toMatchObject({ name: first.user.name, total: 2, validated: 1 });
+        expect(res.body.reports.find((r) => r.quartier === 'Makepe').reporter).toMatchObject({ total: 1, validated: 0 });
+    });
+
+    it('laisse l’équipe chercher l’original d’un doublon jusqu’à 200 m, pas les autres', async () => {
+        const first = await makeUser();
+        const second = await makeUser();
+        const staff = await makeUser('manager');
+        await send(first.auth);
+        // Environ 110 m plus au nord : hors du rayon de 50 m, dans celui de l'équipe.
+        const at = { lat: NDOKOTI.lat + 0.001, lng: NDOKOTI.lng, radius: 150 };
+        expect((await request(app).get('/api/reports/nearby').query(at).set(second.auth)).body.reports).toHaveLength(0);
+        const wide = await request(app).get('/api/reports/nearby').query(at).set(staff.auth);
+        expect(wide.body.reports).toHaveLength(1);
+        expect(wide.body.reports[0].quartier).toBe('Ndokoti');
+        const tooWide = await request(app).get('/api/reports/nearby').query({ lat: NDOKOTI.lat + 0.004, lng: NDOKOTI.lng, radius: 5000 }).set(staff.auth);
+        expect(tooWide.body.reports).toHaveLength(0);
     });
 
     it('exige un motif pour rejeter, et le montre à l’auteur', async () => {

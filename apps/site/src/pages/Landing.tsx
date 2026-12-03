@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { SiteHeader } from "../components/SiteHeader";
-import { FaqSection, Hero, Impact, SiteFooter } from "../components/Sections";
+import { FaqSection, Hero, Impact, InstawasteTeaser, SiteFooter } from "../components/Sections";
 import { WaitlistDialog } from "../components/WaitlistDialog";
 import { getWaitlistCount } from "../lib/api";
 import type { Profile } from "../lib/waitlist";
@@ -24,6 +24,7 @@ export default function Landing() {
       <SiteHeader onJoin={() => join()} />
       <main>
         <Hero count={count} onJoin={join} />
+        <InstawasteTeaser />
         <Impact />
         <FaqSection />
       </main>

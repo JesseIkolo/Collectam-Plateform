@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Badge, Button, EmptyState, Skeleton, type BadgeTone } from "@collectam/ui";
 import { Screen, ScreenTitle } from "../components/Screen";
 import { api, fileUrl, type Report, type ReportStatus } from "../lib/api";
+import { lowerFirst } from "../lib/text";
 import { relative } from "./ReportWizard";
 
 const TONES: Record<ReportStatus, BadgeTone> = { en_verification: "warning", valide: "info", assigne: "brand", nettoye: "success", rejete: "danger", doublon: "neutral" };
@@ -35,11 +36,12 @@ export default function Reports() {
             <li key={r.id} className="flex gap-12 rounded-lg border border-default bg-surface p-12">
               {r.photos[0] ? <img src={fileUrl(r.photos[0])} alt="" loading="lazy" className="size-[64px] shrink-0 rounded-sm bg-subtle object-cover" /> : null}
               <div className="flex min-w-0 flex-1 flex-col gap-4">
-                <span className="text-label-l text-primary">{r.quartier ?? t("reports.unknownPlace")} · {r.types.map((x) => t(`report.type.${x}`).toLowerCase()).join(", ")}</span>
+                <span className="text-label-l text-primary">{r.quartier ?? t("reports.unknownPlace")} · {r.types.map((x) => lowerFirst(t(`report.type.${x}`))).join(", ")}</span>
                 <span className="text-caption text-secondary">{when(r.createdAt)}</span>
                 {r.status === "rejete" && r.rejectionReason ? <span className="text-caption text-danger">{r.rejectionReason}</span> : null}
                 {r.status === "doublon" ? <span className="text-caption text-secondary">{t("reports.duplicateNote")}</span> : null}
                 <Badge tone={TONES[r.status]} className="self-start">{t(`report.status.${r.status}`)}</Badge>
+                {r.cleaned ? <Link to={`/signalements/${r.id}`} className="ct-focus self-start rounded-sm text-label-m text-brand underline">{t("reports.seeCleaned")}</Link> : null}
               </div>
             </li>
           ))}

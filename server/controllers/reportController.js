@@ -6,6 +6,10 @@ const storage = require('../services/storageService');
 const DUPLICATE_RADIUS_M = 50;
 const STAFF_RADIUS_MAX_M = 200;
 const DAILY_LIMIT = 10;
+// Une preuve de nettoyage n'est acceptée qu'à 50 m au plus du dépôt.
+const PROOF_RADIUS_M = 50;
+// Missions qu'un collecteur peut tenir en même temps : au-delà, il en prive les autres.
+const MAX_ACTIVE_MISSIONS = 3;
 const STAFF = ['manager', 'admin'];
 
 const serverError = (res, scope, err) => {
@@ -25,6 +29,13 @@ const dataSchema = Joi.object({
     hazard: Joi.string().valid(...Report.HAZARDS).allow('', null),
     comment: Joi.string().trim().max(500).allow('', null),
 });
+
+// « Ibrahim T. » : l'auteur du signalement n'a pas à connaître le nom complet du collecteur.
+const shortName = (name) => {
+    const [first, ...rest] = String(name || '').trim().split(/\s+/);
+    if (!first) return undefined;
+    return rest.length ? `${first} ${rest[rest.length - 1][0].toUpperCase()}.` : first;
+};
 
 const view = (report, viewer) => {
     const mine = viewer && String(report.reporter) === String(viewer._id);
@@ -46,6 +57,11 @@ const view = (report, viewer) => {
         confirmations: report.confirmations.length,
         mine,
         createdAt: report.createdAt,
+        // Photo « après », montrée une fois le nettoyage vérifié par l'équipe.
+        cleaned: report.status === 'nettoye' && report.proof.photo
+            ? { photo: storage.url(report.proof.photo), at: report.cleanedAt || report.proof.at, by: shortName(report.assignedTo && report.assignedTo.name) }
+            : undefined,
+        feedback: report.feedback.at ? { complete: report.feedback.complete } : undefined,
     };
 };
 
@@ -63,6 +79,11 @@ const publicView = (report) => ({
     confirmations: report.confirmations.length,
     createdAt: report.createdAt,
 });
+
+// Efface des champs d'un signalement, sous-champ par sous-champ pour les objets imbriqués.
+const PROOF_FIELDS = ['proof.photo', 'proof.distance', 'proof.accuracy', 'proof.at', 'proof.refusal', 'proof.reviewedBy', 'proof.reviewedAt'];
+const MISSION_FIELDS = ['assignedTo', 'assignedAt', 'cleanedAt', 'feedback.complete', 'feedback.at', ...PROOF_FIELDS];
+const clear = (report, fields) => { for (const path of fields) report.set(path, undefined); };
 
 const near = (lat, lng, meters) => ({
     location: { $nearSphere: { $geometry: { type: 'Point', coordinates: [lng, lat] }, $maxDistance: meters } },
@@ -167,7 +188,7 @@ exports.confirm = async (req, res) => {
 
 exports.mine = async (req, res) => {
     try {
-        const reports = await Report.find({ reporter: req.user._id }).sort({ createdAt: -1 }).limit(100);
+        const reports = await Report.find({ reporter: req.user._id }).sort({ createdAt: -1 }).limit(100).populate('assignedTo', 'name');
         return res.json({ reports: reports.map((r) => view(r, req.user)) });
     } catch (err) {
         return serverError(res, 'Mine', err);
@@ -176,7 +197,7 @@ exports.mine = async (req, res) => {
 
 exports.get = async (req, res) => {
     try {
-        const report = mongoose.isValidObjectId(req.params.id) ? await Report.findById(req.params.id) : null;
+        const report = mongoose.isValidObjectId(req.params.id) ? await Report.findById(req.params.id).populate('assignedTo', 'name') : null;
         const full = report && (String(report.reporter) === String(req.user._id) || STAFF.includes(req.user.role));
         if (!report || (!full && !Report.PUBLIC_STATUSES.includes(report.status))) return res.status(404).json({ message: 'Signalement introuvable' });
         // Les autres comptes n'en lisent pas plus que la carte publique.
@@ -219,13 +240,23 @@ exports.mapPoint = async (req, res) => {
 };
 
 // --- Modération (équipe Collectam) ---
+const PROOF_PENDING = { status: 'assigne', 'proof.photo': { $exists: true } };
+const CONTESTED = { status: 'nettoye', 'feedback.complete': false };
+
 exports.list = async (req, res) => {
     try {
         const status = Report.STATUSES.includes(req.query.status) ? req.query.status : 'en_verification';
-        const [reports, byStatus] = await Promise.all([
-            Report.find({ status }).sort({ createdAt: 1 }).limit(100).populate('reporter', 'name profile'),
+        // File à part : les photos « après » qui attendent la vérification de l'équipe, la plus ancienne d'abord.
+        const proofs = req.query.queue === 'preuves';
+        const [found, byStatus, proofCount, contestedCount] = await Promise.all([
+            Report.find(proofs ? PROOF_PENDING : { status }).sort(proofs ? { 'proof.at': 1 } : { createdAt: 1 }).limit(100).populate('reporter', 'name profile').populate('assignedTo', 'name'),
             Report.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+            Report.countDocuments(PROOF_PENDING),
+            Report.countDocuments(CONTESTED),
         ]);
+        // Un nettoyage contesté par l'auteur passe en tête de sa file.
+        const contested = (r) => r.status === 'nettoye' && r.feedback.complete === false;
+        const reports = [...found.filter(contested), ...found.filter((r) => !contested(r))];
         // Historique de chaque auteur : combien de signalements, combien retenus par l'équipe.
         const authors = [...new Set(reports.filter((r) => r.reporter).map((r) => String(r.reporter._id)))].map((id) => new mongoose.Types.ObjectId(id));
         const history = await Report.aggregate([
@@ -241,8 +272,12 @@ exports.list = async (req, res) => {
                 accuracy: r.accuracy,
                 // Le numéro de l'auteur ne sert pas à la décision : il n'est pas transmis.
                 reporter: r.reporter ? { name: r.reporter.name, profile: r.reporter.profile, ...(historyOf.get(String(r.reporter._id)) || { total: 0, validated: 0 }) } : null,
+                collector: r.assignedTo ? { name: r.assignedTo.name } : null,
+                proof: r.proof.photo ? { photo: storage.url(r.proof.photo), distance: r.proof.distance, accuracy: r.proof.accuracy, at: r.proof.at } : null,
             })),
             counts,
+            proofs: proofCount,
+            contested: contestedCount,
         });
     } catch (err) {
         return serverError(res, 'List', err);
@@ -268,13 +303,201 @@ exports.review = async (req, res) => {
             // L'auteur du doublon compte comme une confirmation du signalement d'origine.
             await Report.updateOne({ _id: original._id }, { $addToSet: { confirmations: report.reporter } });
         }
+        // Rouvert (retour à « validé ») : la mission précédente et sa preuve ne valent plus, un collecteur peut le reprendre.
+        const stale = value.status === 'valide' ? report.proof.photo : null;
+        if (value.status === 'valide') clear(report, MISSION_FIELDS);
         report.status = value.status;
         report.rejectionReason = value.status === 'rejete' ? value.reason : undefined;
         report.reviewedBy = req.user._id;
         report.reviewedAt = new Date();
         await report.save();
+        if (stale) await storage.remove(stale).catch(() => {});
         return res.json({ report: view(report, null) });
     } catch (err) {
         return serverError(res, 'Review', err);
+    }
+};
+
+const proofReviewSchema = Joi.object({
+    decision: Joi.string().valid('accept', 'refuse').required(),
+    reason: Joi.string().trim().min(5).max(200).when('decision', { is: 'refuse', then: Joi.required(), otherwise: Joi.allow('', null) }),
+});
+
+// L'équipe compare la photo « après » à la photo d'origine : acceptée, le dépôt passe à « nettoyé » ;
+// refusée, le collecteur garde la mission et doit reprendre une photo.
+exports.reviewProof = async (req, res) => {
+    try {
+        const { value, error } = proofReviewSchema.validate(req.body || {}, { stripUnknown: true });
+        if (error) return res.status(400).json({ message: 'Décision incomplète : un refus demande un motif.', reason: 'data' });
+        const report = mongoose.isValidObjectId(req.params.id) ? await Report.findOne({ _id: req.params.id, ...PROOF_PENDING }).populate('assignedTo', 'name') : null;
+        if (!report) return res.status(404).json({ message: 'Aucune preuve à vérifier pour ce signalement.' });
+        const refused = value.decision === 'refuse' ? report.proof.photo : null;
+        if (refused) {
+            clear(report, PROOF_FIELDS);
+            report.proof.refusal = value.reason;
+        } else {
+            report.status = 'nettoye';
+            report.cleanedAt = report.proof.at;
+        }
+        report.proof.reviewedBy = req.user._id;
+        report.proof.reviewedAt = new Date();
+        await report.save();
+        // La photo refusée n'est plus liée à rien : elle est supprimée.
+        if (refused) await storage.remove(refused).catch(() => {});
+        return res.json({ report: view(report, null) });
+    } catch (err) {
+        return serverError(res, 'ReviewProof', err);
+    }
+};
+
+// --- Missions Instawaste (collecteurs dont le dossier est validé) ---
+exports.verifiedCollector = (req, res, next) => {
+    if (req.user.collectorVerifiedAt) return next();
+    return res.status(403).json({ message: 'Votre dossier collecteur n’est pas encore validé.', reason: 'unverified' });
+};
+
+const positionOf = (source) => {
+    const lat = Number(source.lat);
+    const lng = Number(source.lng);
+    const given = source.lat !== undefined && source.lat !== '' && source.lng !== undefined && source.lng !== '';
+    return given && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+};
+
+// Avant d'accepter, un collecteur ne lit que la fiche publique et la distance.
+const missionCard = (report, from) => ({
+    ...publicView(report),
+    distance: from ? distanceM(from, { lat: report.location.coordinates[1], lng: report.location.coordinates[0] }) : undefined,
+});
+
+// Mission acceptée : le repère et les photos d'origine servent à trouver le dépôt et à reprendre la même vue.
+const missionView = (report, from) => ({
+    ...missionCard(report, from),
+    landmark: report.landmark,
+    photos: report.photos.map(storage.url),
+    assignedAt: report.assignedAt,
+    // pending : photo envoyée, en cours de vérification ; refused : à reprendre, avec le motif.
+    proof: report.proof.photo ? { status: 'pending', at: report.proof.at } : report.proof.refusal ? { status: 'refused', reason: report.proof.refusal } : null,
+});
+
+// Ni les déchets dangereux (réservés aux opérateurs agréés), ni ses propres signalements, ni ceux déjà refusés.
+const openFor = (user) => ({ status: 'valide', types: { $ne: 'dangereux' }, reporter: { $ne: user._id }, declinedBy: { $ne: user._id } });
+
+exports.missions = async (req, res) => {
+    try {
+        const from = positionOf(req.query);
+        const open = openFor(req.user);
+        const [current, available] = await Promise.all([
+            Report.find({ status: 'assigne', assignedTo: req.user._id }).sort({ assignedAt: 1 }),
+            // Avec une position : les plus proches d'abord. Sans : les plus anciennes d'abord.
+            from ? Report.find({ ...open, ...near(from.lat, from.lng, 100000) }).limit(20) : Report.find(open).sort({ createdAt: 1 }).limit(20),
+        ]);
+        return res.json({ current: current.map((r) => missionView(r, from)), available: available.map((r) => missionCard(r, from)), max: MAX_ACTIVE_MISSIONS });
+    } catch (err) {
+        return serverError(res, 'Missions', err);
+    }
+};
+
+exports.accept = async (req, res) => {
+    try {
+        if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Mission introuvable' });
+        if (await Report.countDocuments({ status: 'assigne', assignedTo: req.user._id }) >= MAX_ACTIVE_MISSIONS) {
+            return res.status(409).json({ message: 'Terminez une mission avant d’en accepter une autre.', reason: 'full' });
+        }
+        // Une seule écriture : deux collecteurs ne peuvent pas prendre la même mission.
+        const { declinedBy, ...open } = openFor(req.user);
+        const report = await Report.findOneAndUpdate(
+            { _id: req.params.id, ...open },
+            { $set: { status: 'assigne', assignedTo: req.user._id, assignedAt: new Date() }, $unset: { proof: 1 }, $pull: { declinedBy: req.user._id } },
+            { new: true },
+        );
+        if (!report) return res.status(409).json({ message: 'Cette mission n’est plus disponible.', reason: 'taken' });
+        return res.json({ mission: missionView(report, null) });
+    } catch (err) {
+        return serverError(res, 'Accept', err);
+    }
+};
+
+exports.decline = async (req, res) => {
+    try {
+        const done = mongoose.isValidObjectId(req.params.id)
+            ? await Report.updateOne({ _id: req.params.id, status: 'valide' }, { $addToSet: { declinedBy: req.user._id } })
+            : null;
+        if (!done || !done.matchedCount) return res.status(404).json({ message: 'Mission introuvable' });
+        return res.json({ declined: true });
+    } catch (err) {
+        return serverError(res, 'Decline', err);
+    }
+};
+
+// Abandon d'une mission acceptée : le dépôt redevient disponible pour les autres collecteurs.
+exports.release = async (req, res) => {
+    try {
+        const mine = { _id: req.params.id, status: 'assigne', assignedTo: req.user._id };
+        const report = mongoose.isValidObjectId(req.params.id) ? await Report.findOne(mine) : null;
+        if (!report) return res.status(404).json({ message: 'Mission introuvable' });
+        // Une photo en cours de vérification : l'équipe tranche d'abord.
+        if (report.proof.photo) return res.status(409).json({ message: 'Votre photo est en cours de vérification.', reason: 'pending' });
+        await Report.updateOne(mine, { $set: { status: 'valide' }, $unset: { assignedTo: 1, assignedAt: 1, proof: 1 }, $addToSet: { declinedBy: req.user._id } });
+        return res.json({ released: true });
+    } catch (err) {
+        return serverError(res, 'Release', err);
+    }
+};
+
+const proofSchema = Joi.object({
+    lat: Joi.number().min(-90).max(90).required(),
+    lng: Joi.number().min(-180).max(180).required(),
+    accuracy: Joi.number().min(0).max(100000).default(0),
+});
+
+// Preuve de nettoyage : une photo prise sur place. L'heure est celle du serveur.
+exports.sendProof = async (req, res) => {
+    let saved;
+    try {
+        const report = mongoose.isValidObjectId(req.params.id) ? await Report.findOne({ _id: req.params.id, status: 'assigne', assignedTo: req.user._id }) : null;
+        if (!report) return res.status(404).json({ message: 'Mission introuvable' });
+        if (report.proof.photo) return res.status(409).json({ message: 'Votre photo est déjà en cours de vérification.', reason: 'pending' });
+        let raw;
+        try {
+            raw = JSON.parse(req.body.data || '{}');
+        } catch {
+            raw = null;
+        }
+        const { value, error } = proofSchema.validate(raw || {}, { stripUnknown: true });
+        if (error) return res.status(400).json({ message: 'Position manquante ou invalide.', reason: 'position' });
+        if (!req.file || !storage.detectImage(req.file.buffer)) return res.status(400).json({ message: 'Ajoutez une photo JPEG, PNG ou WebP.', reason: 'photo' });
+        const distance = distanceM(value, { lat: report.location.coordinates[1], lng: report.location.coordinates[0] });
+        if (distance > PROOF_RADIUS_M) {
+            return res.status(422).json({ message: `Vous êtes à ${distance} m du dépôt : rapprochez-vous à ${PROOF_RADIUS_M} m au plus.`, reason: 'too_far', distance, max: PROOF_RADIUS_M });
+        }
+        saved = await storage.saveImage('proofs', req.file.buffer);
+        clear(report, PROOF_FIELDS);
+        report.proof.photo = saved;
+        report.proof.distance = distance;
+        report.proof.accuracy = Math.round(value.accuracy);
+        report.proof.at = new Date();
+        await report.save();
+        return res.status(201).json({ mission: missionView(report, null) });
+    } catch (err) {
+        if (saved) await storage.remove(saved).catch(() => {});
+        return serverError(res, 'Proof', err);
+    }
+};
+
+// « Le nettoyage est-il complet ? » : la réponse de l'auteur. Un « non » remonte le dépôt en tête de la file de l'équipe.
+exports.feedback = async (req, res) => {
+    try {
+        const complete = req.body && req.body.complete;
+        if (typeof complete !== 'boolean') return res.status(400).json({ message: 'Réponse manquante.', reason: 'data' });
+        const report = mongoose.isValidObjectId(req.params.id)
+            ? await Report.findOne({ _id: req.params.id, reporter: req.user._id, status: 'nettoye' }).populate('assignedTo', 'name')
+            : null;
+        if (!report) return res.status(404).json({ message: 'Signalement introuvable' });
+        report.feedback.complete = complete;
+        report.feedback.at = new Date();
+        await report.save();
+        return res.json({ report: view(report, req.user) });
+    } catch (err) {
+        return serverError(res, 'Feedback', err);
     }
 };

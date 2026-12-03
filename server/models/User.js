@@ -67,6 +67,8 @@ const userSchema = new mongoose.Schema({
     phoneVerifiedAt: Date,
     // Profil choisi à l'inscription mobile (écran A2).
     profile: { type: String, enum: ['menage', 'entreprise', 'collecteur'] },
+    // Dossier collecteur validé par l'équipe (pièce d'identité, véhicule). Sans cette date, aucune mission.
+    collectorVerifiedAt: Date,
     quartier: { type: String, trim: true, maxlength: 60 },
     // Point de repère, indispensable quand la rue n'a pas de nom.
     landmark: { type: String, trim: true, maxlength: 160 },

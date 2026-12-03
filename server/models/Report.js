@@ -36,6 +36,26 @@ const reportSchema = new mongoose.Schema({
     confirmations: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     reviewedAt: Date,
+    // Mission Instawaste : le collecteur qui s'est engagé à nettoyer le dépôt.
+    assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },
+    assignedAt: Date,
+    // Collecteurs qui ont refusé ou abandonné la mission : elle ne leur est plus proposée.
+    declinedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    // Preuve de nettoyage : photo « après » envoyée sur place. L'équipe la vérifie avant de passer à « nettoyé ».
+    proof: {
+        photo: String,
+        // Distance entre le collecteur et le dépôt à l'envoi, et précision annoncée par son appareil, en mètres.
+        distance: Number,
+        accuracy: Number,
+        at: Date,
+        // Motif lu par le collecteur quand l'équipe refuse la photo : il doit en reprendre une.
+        refusal: { type: String, trim: true, maxlength: 200 },
+        reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        reviewedAt: Date,
+    },
+    cleanedAt: Date,
+    // Réponse de l'auteur à « Le nettoyage est-il complet ? ».
+    feedback: { complete: Boolean, at: Date },
 }, { timestamps: true });
 
 reportSchema.index({ location: '2dsphere' });

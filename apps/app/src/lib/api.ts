@@ -15,6 +15,8 @@ export interface User {
   phone: string;
   role: string;
   profile?: Profile;
+  /** Collecteur : dossier validé par l'équipe. Sans validation, aucune mission. */
+  collectorVerified?: boolean;
   quartier?: string;
   landmark?: string;
   lang?: string;
@@ -91,7 +93,38 @@ export interface Report {
   rejectionReason?: string;
   confirmations: number;
   createdAt: string;
+  /** Nettoyage vérifié par l'équipe : la photo « après », l'heure et le collecteur (« Ibrahim T. »). */
+  cleaned?: { photo: string; at: string; by?: string };
+  /** Réponse de l'auteur à « Le nettoyage est-il complet ? ». */
+  feedback?: { complete: boolean };
 }
+
+/** Mission Instawaste proposée à un collecteur : la fiche publique du dépôt, et la distance en mètres. */
+export interface MissionCard {
+  id: string;
+  lat: number;
+  lng: number;
+  types: WasteType[];
+  volume: Volume;
+  place?: Place;
+  quartier?: string;
+  createdAt: string;
+  distance?: number;
+}
+
+/** Photo « après » : en cours de vérification, ou refusée avec le motif de l'équipe. */
+export type ProofState = { status: "pending"; at: string } | { status: "refused"; reason: string } | null;
+
+/** Mission acceptée : le repère et les photos d'origine servent à trouver le dépôt. */
+export interface Mission extends MissionCard {
+  landmark?: string;
+  photos: string[];
+  assignedAt: string;
+  proof: ProofState;
+}
+
+/** Distance maximale entre le collecteur et le dépôt pour envoyer la preuve, en mètres. */
+export const PROOF_RADIUS_M = 50;
 
 export interface NearbyReport { id: string; types: WasteType[]; confirmations: number; createdAt: string; distance: number; mine: boolean }
 
@@ -135,6 +168,21 @@ export const api = {
   /** Carte publique : les signalements vérifiés par l'équipe, et les chiffres de la ville. */
   publicMap: () => call<{ reports: MapReport[]; stats: MapStats }>("/reports/map"),
   myReports: () => call<{ reports: Report[] }>("/reports/mine", { renew: true }),
+  report: (id: string) => call<{ report: Report }>(`/reports/${id}`, { renew: true }),
+  reportFeedback: (id: string, complete: boolean) => call<{ report: Report }>(`/reports/${id}/feedback`, { method: "POST", body: { complete }, renew: true }),
+  /** Position arrondie à 100 m environ : elle ne sert qu'à classer les missions par distance. */
+  missions: (from?: { lat: number; lng: number } | null) =>
+    call<{ current: Mission[]; available: MissionCard[]; max: number }>(`/reports/missions${from ? `?lat=${from.lat.toFixed(3)}&lng=${from.lng.toFixed(3)}` : ""}`, { renew: true }),
+  acceptMission: (id: string) => call<{ mission: Mission }>(`/reports/${id}/accept`, { method: "POST", renew: true }),
+  declineMission: (id: string) => call<{ declined: boolean }>(`/reports/${id}/decline`, { method: "POST", renew: true }),
+  releaseMission: (id: string) => call<{ released: boolean }>(`/reports/${id}/release`, { method: "POST", renew: true }),
+  sendProof: (id: string, position: Position, photo: Blob) =>
+    callForm<{ mission: Mission }>(`/reports/${id}/proof`, () => {
+      const form = new FormData();
+      form.append("data", JSON.stringify({ lat: position.lat, lng: position.lng, accuracy: position.accuracy }));
+      form.append("photo", photo, "apres.jpg");
+      return form;
+    }),
   createReport: (draft: ReportDraft, photos: Blob[]) =>
     callForm<{ report: Report }>("/reports", () => {
       const form = new FormData();

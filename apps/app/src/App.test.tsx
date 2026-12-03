@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import i18n from "./i18n";
 
+// La carte Leaflet n'a pas d'intérêt sous jsdom.
+vi.mock("@collectam/map", () => ({ default: ({ label }: { label: string }) => <div role="group" aria-label={label} /> }));
+
 type Handler = (body: Record<string, unknown>) => { status?: number; body: unknown };
 
 // Fausse API : une réponse par route, et la liste des appels reçus.
@@ -69,13 +72,15 @@ describe("inscription", () => {
 });
 
 describe("connexion", () => {
-  it("affiche le nombre d'essais restants puis ouvre l'accueil", async () => {
+  it("affiche le nombre d'essais restants puis ouvre la carte d'accueil", async () => {
     let attempts = 0;
     mockApi({
       "/auth/phone/request": () => ({ body: { channel: "whatsapp", expiresIn: 600, resendIn: 45 } }),
       "/auth/phone/verify": () => (attempts++ === 0
         ? { status: 400, body: { reason: "invalid", attemptsLeft: 2 } }
         : { body: { registered: true, user } }),
+      "/reports/map": () => ({ body: { reports: [], stats: { reported: 0, cleaned: 0, quartiers: 0 } } }),
+      "/reports/mine": () => ({ body: { reports: [] } }),
     });
     render(<App />);
     const ui = userEvent.setup();
@@ -91,7 +96,8 @@ describe("connexion", () => {
     await waitFor(() => expect(screen.getByLabelText("Chiffre 1 sur 6")).toHaveValue(""));
     await ui.click(screen.getByLabelText("Chiffre 1 sur 6"));
     await ui.keyboard("482913");
-    expect(await screen.findByRole("heading", { name: "Bonjour Clarisse" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Carte des dépôts · Bonamoussadi, Douala" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Aucun dépôt signalé pour l’instant" })).toBeInTheDocument();
   });
 
   it("refuse un numéro invalide sans appeler l'API", async () => {

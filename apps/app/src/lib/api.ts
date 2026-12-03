@@ -1,4 +1,5 @@
 import type { Position } from "@collectam/geo";
+import type { MapReport, MapStats } from "@collectam/map/reports";
 
 const base = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 
@@ -129,7 +130,10 @@ export const api = {
   me: () => call<{ user: User }>("/auth/me", { renew: true }),
   logout: () => call<{ message: string }>("/auth/logout", { method: "POST" }),
   nearbyReports: (lat: number, lng: number) => call<{ reports: NearbyReport[] }>(`/reports/nearby?lat=${lat}&lng=${lng}`, { renew: true }),
-  confirmReport: (id: string) => call<{ confirmations: number }>(`/reports/${id}/confirm`, { method: "POST", renew: true }),
+  /** `already` : la personne avait déjà confirmé ce dépôt. */
+  confirmReport: (id: string) => call<{ confirmations: number; already?: boolean }>(`/reports/${id}/confirm`, { method: "POST", renew: true }),
+  /** Carte publique : les signalements vérifiés par l'équipe, et les chiffres de la ville. */
+  publicMap: () => call<{ reports: MapReport[]; stats: MapStats }>("/reports/map"),
   myReports: () => call<{ reports: Report[] }>("/reports/mine", { renew: true }),
   createReport: (draft: ReportDraft, photos: Blob[]) =>
     callForm<{ report: Report }>("/reports", () => {

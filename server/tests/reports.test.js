@@ -138,8 +138,8 @@ describe('doublons', () => {
         const { body } = await send(first.auth);
         const second = await makeUser();
         const url = `/api/reports/${body.report.id}/confirm`;
-        expect((await request(app).post(url).set(second.auth)).body.confirmations).toBe(1);
-        expect((await request(app).post(url).set(second.auth)).body.confirmations).toBe(1);
+        expect((await request(app).post(url).set(second.auth)).body).toEqual({ confirmations: 1, already: false });
+        expect((await request(app).post(url).set(second.auth)).body).toEqual({ confirmations: 1, already: true });
         expect((await request(app).post(url).set(first.auth)).status).toBe(400);
     });
 });
@@ -161,6 +161,25 @@ describe('lecture', () => {
         const { body } = await send(first.auth);
         expect((await request(app).get(`/api/reports/${body.report.id}`).set(second.auth)).status).toBe(404);
         expect((await request(app).get(`/api/reports/${body.report.id}`).set(first.auth)).status).toBe(200);
+    });
+
+    it('ne donne à un tiers que la fiche publique d’un signalement vérifié, sans photo ni texte libre', async () => {
+        const first = await makeUser();
+        const second = await makeUser();
+        const staff = await makeUser('manager');
+        const { body } = await send(first.auth, { ...valid, types: ['dangereux'], hazard: 'medical' });
+        await Report.updateOne({ _id: body.report.id }, { status: 'valide' });
+        const url = `/api/reports/${body.report.id}`;
+
+        const other = await request(app).get(url).set(second.auth);
+        expect(other.status).toBe(200);
+        expect(Object.keys(other.body.report).sort()).toEqual(['confirmations', 'createdAt', 'id', 'lat', 'lng', 'mine', 'place', 'quartier', 'status', 'types', 'volume']);
+        expect(other.body.report).toMatchObject({ quartier: 'Ndokoti', status: 'valide', mine: false });
+
+        // L'auteur et l'équipe gardent la fiche complète.
+        const full = { photos: [expect.any(String)], landmark: 'Derrière la station-service', comment: 'Le tas grossit depuis une semaine.', hazard: 'medical' };
+        expect((await request(app).get(url).set(first.auth)).body.report).toMatchObject({ ...full, mine: true });
+        expect((await request(app).get(url).set(staff.auth)).body.report).toMatchObject({ ...full, mine: false });
     });
 
     it('la carte publique ne contient que les signalements vérifiés, sans photo ni auteur', async () => {

@@ -7,7 +7,7 @@ import { DOUALA } from "@collectam/geo";
 import { SiteFooter } from "../components/Sections";
 import { SiteHeader } from "../components/SiteHeader";
 import { WaitlistDialog } from "../components/WaitlistDialog";
-import { ago, APP_URL, filterByType, getMap, getMapPoint, KIND_COLOR, kindOf, stepsDone, WASTE_TYPES, type MapPoint, type MapReport, type MapStats, type MarkerKind, type PublicStatus, type WasteType } from "../lib/reports";
+import { ago, APP_URL, filterByType, getMap, getMapPoint, KIND_COLOR, kindOf, MARKER_KINDS, stepsDone, WASTE_TYPES, type MapPoint, type MapReport, type MapStats, type MarkerKind, type PublicStatus, type WasteType } from "../lib/reports";
 
 const MapView = lazy(() => import("@collectam/map"));
 
@@ -19,7 +19,6 @@ const KIND_DOT: Record<MarkerKind, string> = {
   cleaned: "bg-eco",
   danger: "bg-danger",
 };
-const KINDS: MarkerKind[] = ["reported", "assigned", "cleaned", "danger"];
 const card = "rounded-xl border border-default bg-surface p-24";
 const RECENT_SHOWN = 8;
 
@@ -194,7 +193,7 @@ export default function Instawaste() {
         </div>
 
         <ul aria-label={t("instawaste.legend")} className="order-3 mx-16 flex flex-wrap gap-x-16 gap-y-8 rounded-lg border border-default bg-surface px-16 py-12 text-caption text-secondary lg:absolute lg:bottom-24 lg:left-24 lg:z-10 lg:mx-0">
-          {KINDS.map((kind) => (
+          {MARKER_KINDS.map((kind) => (
             <li key={kind} className="flex items-center gap-8">
               <span aria-hidden="true" className={cn("size-12 rounded-full", KIND_DOT[kind])} /> {t(`instawaste.kind.${kind}`)}
             </li>

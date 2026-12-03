@@ -5,6 +5,7 @@ const RefreshToken = require('../models/RefreshToken');
 
 const ACCESS_TTL_S = 15 * 60; // 15 minutes
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 jours
+const SHORT_REFRESH_TTL_MS = 12 * 60 * 60 * 1000; // 12 heures, sans « Rester connecté »
 
 const COOKIE = { httpOnly: true, secure: config.isProduction, sameSite: 'strict' };
 // Le jeton de rafraîchissement n'est envoyé qu'aux routes d'authentification.
@@ -13,19 +14,21 @@ const REFRESH_COOKIE = { ...COOKIE, path: '/api/auth' };
 const hash = (token) => crypto.createHash('sha256').update(token).digest('hex');
 const accessToken = (user) => jwt.sign({ id: user._id, role: user.role }, config.jwtSecret, { expiresIn: ACCESS_TTL_S });
 
-const setCookies = (res, access, refresh) => {
-    res.cookie('token', access, { ...COOKIE, maxAge: ACCESS_TTL_S * 1000 });
-    res.cookie('refresh', refresh, { ...REFRESH_COOKIE, maxAge: REFRESH_TTL_MS });
+// Sans persistance, les cookies n'ont pas de durée : le navigateur les efface à sa fermeture.
+const setCookies = (res, access, refresh, persistent) => {
+    res.cookie('token', access, persistent ? { ...COOKIE, maxAge: ACCESS_TTL_S * 1000 } : COOKIE);
+    res.cookie('refresh', refresh, persistent ? { ...REFRESH_COOKIE, maxAge: REFRESH_TTL_MS } : REFRESH_COOKIE);
 };
 
-const create = async (user, req, family = crypto.randomUUID()) => {
+const create = async (user, req, { family = crypto.randomUUID(), persistent = true } = {}) => {
     const refresh = crypto.randomBytes(48).toString('base64url');
     await RefreshToken.create({
         user: user._id,
         tokenHash: hash(refresh),
         family,
         userAgent: (req.get('User-Agent') || '').slice(0, 300),
-        expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
+        persistent,
+        expiresAt: new Date(Date.now() + (persistent ? REFRESH_TTL_MS : SHORT_REFRESH_TTL_MS)),
     });
     return refresh;
 };
@@ -36,9 +39,9 @@ module.exports = {
     ACCESS_TTL_S,
 
     // Ouvre une session : jeton d'accès court et jeton de rafraîchissement, en cookies httpOnly.
-    async open(res, user, req) {
+    async open(res, user, req, { persistent = true } = {}) {
         const access = accessToken(user);
-        setCookies(res, access, await create(user, req));
+        setCookies(res, access, await create(user, req, { persistent }), persistent);
         return { accessToken: access, expiresIn: ACCESS_TTL_S };
     },
 
@@ -58,8 +61,14 @@ module.exports = {
         current.revokedAt = new Date();
         await current.save();
         const access = accessToken(user);
-        setCookies(res, access, await create(user, req, current.family));
+        const persistent = current.persistent !== false;
+        setCookies(res, access, await create(user, req, { family: current.family, persistent }), persistent);
         return { user, accessToken: access, expiresIn: ACCESS_TTL_S };
+    },
+
+    // Ferme toutes les sessions d'un compte (changement de mot de passe).
+    async closeAll(userId) {
+        await RefreshToken.updateMany({ user: userId, revokedAt: null }, { revokedAt: new Date() });
     },
 
     // Ferme la session courante et efface les cookies.

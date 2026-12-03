@@ -9,6 +9,7 @@ Plateforme de collecte de déchets. Pilote : Douala (Cameroun), paiement par Mob
 | `server/` | API REST : Node.js 20, Express 5, MongoDB (Mongoose 8) | Démarre, authentification testée |
 | `apps/site/` | Site public : landing, waitlist, page d'invitation. Vite, React, TypeScript, Tailwind | Relié à l'API de waitlist |
 | `apps/app/` | Application mobile (usager et collecteur) : inscription et connexion par code WhatsApp | Flow 1 fait, le reste arrive par sprint |
+| `apps/console/` | Console web : back-office et espaces professionnels, menu à gauche | Connexion en deux étapes faite, rubriques à venir |
 | `packages/geo/` | Géolocalisation et quartiers de Douala, partagés par le site et l'application | Testé |
 | `packages/tokens/` | Jetons de design exportés de Figma : variables CSS et préréglage Tailwind | Généré, vérifié en CI |
 | `packages/ui/` | Composants React alignés sur les composants Figma | 24 composants, testés |
@@ -100,6 +101,18 @@ npm run dev:app
 
 Sans `BRIDGE_TOKEN`, le code de vérification s'affiche dans la console de l'API.
 
+La console web se lance sur `http://localhost:3200` :
+
+```bash
+npm run dev:console
+```
+
+Pour créer un compte professionnel (le mot de passe est demandé au clavier, sans s'afficher) :
+
+```bash
+node server/scripts/createProAccount.js --phone "6 99 12 34 56" --name "Nom Prénom" --role admin
+```
+
 Autres commandes, à la racine : `npm run typecheck`, `npm test`, `npm run build`.
 
 | Variable (`apps/site/.env`) | Rôle |
@@ -142,6 +155,18 @@ Inscription et connexion mobile sans mot de passe (flow 1, écrans A3 à A6, B1 
 La session tient dans deux cookies `httpOnly` : `token` (accès, 15 minutes) et `refresh` (30 jours, envoyé seulement à `/api/auth`). Si un ancien jeton de rafraîchissement est rejoué, toute la connexion est fermée.
 
 Si une base existante contient déjà des comptes, lancez `User.syncIndexes()` une fois : le téléphone devient unique et l'e-mail facultatif.
+
+### Connexion web des espaces professionnels
+
+Numéro et mot de passe, puis code par WhatsApp (flow 1, écrans C1, C2, C4 et C5).
+
+| Route | Rôle |
+|---|---|
+| `POST /api/auth/web/login` | Vérifie le mot de passe. Appareil de confiance : session ouverte. Sinon : code envoyé. Verrou de 15 min après 5 échecs. |
+| `POST /api/auth/web/verify` | Vérifie le code et ouvre la session. `trustDevice` dispense du code pendant 30 jours sur cet appareil. |
+| `POST /api/auth/web/resend` | Renvoie le code de la seconde étape. |
+| `POST /api/auth/web/password/request` | Mot de passe oublié : envoie un code si le compte existe, même réponse sinon. |
+| `POST /api/auth/web/password/reset` | Nouveau mot de passe (12 caractères, une lettre et un chiffre, différent des 3 derniers). Ferme les autres sessions. |
 
 ### Messages WhatsApp
 

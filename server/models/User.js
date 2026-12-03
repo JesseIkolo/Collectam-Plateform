@@ -47,6 +47,11 @@ const userSchema = new mongoose.Schema({
         minlength: 8,
         select: false,
     },
+    // Empreintes des trois derniers mots de passe, pour refuser leur réutilisation.
+    passwordHistory: { type: [String], select: false, default: undefined },
+    // Échecs de mot de passe consécutifs, et verrou temporaire après cinq échecs.
+    loginFailures: { type: Number, default: 0 },
+    lockedUntil: Date,
     role: {
         type: String,
         enum: ['user', 'collector', 'manager', 'admin'],

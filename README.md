@@ -181,6 +181,7 @@ Sur la carte d'accueil, chaque personne voit les dépôts vérifiés par l'équi
 | `GET /api/reports/nearby` | Dépôts déjà signalés à moins de 50 m, pour éviter les doublons. L'équipe peut élargir jusqu'à 200 m (`radius`) pour retrouver l'original d'un doublon. |
 | `POST /api/reports/:id/confirm` | « C'est le même dépôt » ou « Je l'ai vu aussi » : une confirmation par personne. `already` vaut `true` si elle était déjà donnée. |
 | `GET /api/reports/mine` | Mes signalements et leur suivi. |
+| `GET /api/reports/:id` | Un signalement. L'auteur et l'équipe lisent la fiche complète ; les autres comptes ne lisent que la fiche publique, et seulement après vérification. |
 | `GET /api/reports/map` | Carte publique, sans connexion : seulement les signalements vérifiés, sans photo ni auteur, avec les chiffres (signalés, nettoyés, quartiers). |
 | `GET /api/reports/map/:id` | Fiche publique d'un point : types, volume, statut, confirmations. Ni photo, ni auteur, ni texte libre. |
 | `GET /api/reports` et `PATCH /api/reports/:id/status` | Modération, réservée à l'équipe : file par statut avec sa taille et l'historique de l'auteur ; valider, rejeter avec un motif, marquer en doublon. |

@@ -49,6 +49,21 @@ const view = (report, viewer) => {
     };
 };
 
+// Ce que tout le monde peut lire d'un signalement vérifié. Ni photo (visages et plaques non floutés),
+// ni auteur, ni texte libre : le repère et le commentaire peuvent désigner quelqu'un.
+const publicView = (report) => ({
+    id: report.id,
+    lat: report.location.coordinates[1],
+    lng: report.location.coordinates[0],
+    types: report.types,
+    volume: report.volume,
+    place: report.place,
+    status: report.status,
+    quartier: report.quartier,
+    confirmations: report.confirmations.length,
+    createdAt: report.createdAt,
+});
+
 const near = (lat, lng, meters) => ({
     location: { $nearSphere: { $geometry: { type: 'Point', coordinates: [lng, lat] }, $maxDistance: meters } },
 });
@@ -162,9 +177,10 @@ exports.mine = async (req, res) => {
 exports.get = async (req, res) => {
     try {
         const report = mongoose.isValidObjectId(req.params.id) ? await Report.findById(req.params.id) : null;
-        const allowed = report && (String(report.reporter) === String(req.user._id) || STAFF.includes(req.user.role) || Report.PUBLIC_STATUSES.includes(report.status));
-        if (!allowed) return res.status(404).json({ message: 'Signalement introuvable' });
-        return res.json({ report: view(report, req.user) });
+        const full = report && (String(report.reporter) === String(req.user._id) || STAFF.includes(req.user.role));
+        if (!report || (!full && !Report.PUBLIC_STATUSES.includes(report.status))) return res.status(404).json({ message: 'Signalement introuvable' });
+        // Les autres comptes n'en lisent pas plus que la carte publique.
+        return res.json({ report: full ? view(report, req.user) : { ...publicView(report), mine: false } });
     } catch (err) {
         return serverError(res, 'Get', err);
     }
@@ -190,27 +206,13 @@ exports.map = async (req, res) => {
     }
 };
 
-// Fiche publique d'un point de la carte. Ni photo (visages et plaques non floutés),
-// ni auteur, ni texte libre : le repère et le commentaire peuvent désigner quelqu'un.
+// Fiche publique d'un point de la carte.
 exports.mapPoint = async (req, res) => {
     try {
         const report = mongoose.isValidObjectId(req.params.id) ? await Report.findOne({ _id: req.params.id, status: { $in: Report.PUBLIC_STATUSES } }) : null;
         if (!report) return res.status(404).json({ message: 'Signalement introuvable' });
         res.set('Cache-Control', 'public, max-age=60');
-        return res.json({
-            report: {
-                id: report.id,
-                lat: report.location.coordinates[1],
-                lng: report.location.coordinates[0],
-                types: report.types,
-                volume: report.volume,
-                place: report.place,
-                status: report.status,
-                quartier: report.quartier,
-                confirmations: report.confirmations.length,
-                createdAt: report.createdAt,
-            },
-        });
+        return res.json({ report: publicView(report) });
     } catch (err) {
         return serverError(res, 'MapPoint', err);
     }

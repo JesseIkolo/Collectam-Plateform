@@ -20,7 +20,8 @@ module.exports = (roles = []) => {
         }
         let decoded;
         try {
-            decoded = authService.verifyToken(token);
+            // Refuse aussi les jetons d'étape (seconde étape, inscription) : ce ne sont pas des sessions.
+            decoded = authService.verifySessionToken(token);
         } catch (err) {
             return res.status(401).json({ message: 'Token invalide ou expiré' });
         }

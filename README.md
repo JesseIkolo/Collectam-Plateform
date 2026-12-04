@@ -68,7 +68,7 @@ npm run dev
 | `POST /api/auth/logout` | Supprime le cookie. |
 | `POST /api/auth/request-password-reset`, `verify-reset-otp`, `update-password` | Réinitialisation du mot de passe par OTP. |
 
-Les routes protégées lisent le jeton dans le cookie `token` ou, à défaut, dans l'en-tête `Authorization: Bearer <jeton>`.
+Les routes protégées lisent le jeton dans le cookie `token` ou, à défaut, dans l'en-tête `Authorization: Bearer <jeton>`. Seul un jeton de session y est accepté : les jetons d'étape (seconde étape de la connexion web, inscription par téléphone) sont refusés.
 
 L'envoi des OTP par SMS ou WhatsApp n'est pas encore branché : hors production, le code s'affiche dans la console du serveur.
 

@@ -60,7 +60,7 @@ export default function Reset() {
         setErrors({ code: t(`errors.${reason}`) });
         setCode("");
       } else {
-        setErrors({ form: t(`errors.${reason === "network" ? "network" : "generic"}`) });
+        setErrors({ form: t(`errors.${reason === "network" || reason === "rate" ? reason : "generic"}`) });
       }
     } finally {
       setBusy(false);

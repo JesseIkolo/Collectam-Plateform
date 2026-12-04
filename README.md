@@ -56,6 +56,7 @@ npm run dev
 | `CORS_ORIGIN` | Non | aucune | Origines autorisées à appeler l'API depuis un navigateur, séparées par des virgules. |
 | `NODE_ENV` | Non | `development` | `production` active les cookies `Secure` et masque les OTP dans les logs. |
 | `PRIVATE_DIR` | Non | `server/private` | Dossier des pièces des dossiers collecteur. Jamais servi en accès libre. |
+| `TRUST_PROXY` | Non | aucune | Derrière un proxy inverse : nombre de proxys traversés (`1` dans le cas courant) ou leurs adresses. Voir « Limites de débit ». |
 
 ### Authentification
 
@@ -71,6 +72,27 @@ npm run dev
 Les routes protégées lisent le jeton dans le cookie `token` ou, à défaut, dans l'en-tête `Authorization: Bearer <jeton>`. Seul un jeton de session y est accepté : les jetons d'étape (seconde étape de la connexion web, inscription par téléphone) sont refusés.
 
 L'envoi des OTP par SMS ou WhatsApp n'est pas encore branché : hors production, le code s'affiche dans la console du serveur.
+
+### Limites de débit
+
+Toutes les limites portent sur 15 minutes. Elles sont définies dans `server/middlewares/rateLimits.js`.
+
+| Limite | Seuil | Compté par | Routes |
+|---|---|---|---|
+| Garde-fou général | 600 requêtes par compte connecté, 1 200 par adresse sans connexion | compte, sinon adresse | toute l'API |
+| Envoi de code | 30 demandes | adresse | `/api/auth/phone/request`, `/web/resend`, `/web/password/request`, `/register`, `/request-password-reset` |
+| Code ou mot de passe | 30 essais ratés (les réussites ne comptent pas) | adresse | `/api/auth/phone/verify`, `/web/login`, `/web/verify`, `/web/password/reset`, `/login`, `/verify-otp`, `/verify-reset-otp`, `/update-password` |
+| Envoi de photos | 40 envois | compte | `POST /api/reports`, `POST /api/reports/:id/proof`, `POST /api/dossiers/mine/documents/:kind` |
+| Inscription à la waitlist | 10 par heure | adresse | `POST /api/waiting-list` |
+
+- Le garde-fou compte par compte parce que beaucoup d'abonnés mobiles sortent par la même adresse (NAT des opérateurs) : une limite basse par adresse bloquerait des personnes qui n'ont rien fait.
+- Les limites par numéro restent en place en plus : 3 codes par heure et 3 essais par code (connexion par téléphone), blocage après 5 mots de passe faux (connexion web).
+- Une requête refusée reçoit un `429` avec `{ message, reason: "rate", retryAfter }` et l'en-tête `Retry-After`, en secondes. Les refus apparaissent dans `server/logs/access.log` : c'est là qu'on voit si un seuil est trop bas.
+- En IPv6, le compteur porte sur le bloc `/64`, pas sur l'adresse seule.
+- Les fichiers de `/uploads` ne sont pas comptés.
+- Les compteurs vivent en mémoire : ils repartent de zéro au redémarrage et ne sont pas partagés entre plusieurs instances de l'API.
+
+**Derrière un proxy inverse**, renseignez `TRUST_PROXY` (voir `server/.env.example`). Sans cela, Express ne voit que l'adresse du proxy : tous les visiteurs partagent un seul compteur, et l'API l'écrit une fois dans ses logs (`[Débit] En-tête X-Forwarded-For reçu…`).
 
 ### Tests
 

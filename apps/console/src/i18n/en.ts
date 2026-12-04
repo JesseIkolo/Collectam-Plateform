@@ -183,6 +183,7 @@ const en: Messages = {
     expired: "This code has expired. Ask for a new one.",
     cooldown: "A code has just been sent. Wait {{seconds}} s before asking for another.",
     limit: "Too many codes requested for this number. Try again in an hour.",
+    rate: "Too many attempts from this connection. Try again in a few minutes.",
     codeRequired: "Enter the 6-digit code.",
     passwordRules: "This password does not meet all the rules yet.",
     passwordReused: "Choose a password different from your last three.",

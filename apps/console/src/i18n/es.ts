@@ -183,6 +183,7 @@ const es: Messages = {
     expired: "Este código ha caducado. Pida uno nuevo.",
     cooldown: "Se acaba de enviar un código. Espere {{seconds}} s antes de pedir otro.",
     limit: "Demasiados códigos pedidos para este número. Vuelva a intentarlo en una hora.",
+    rate: "Demasiados intentos desde esta conexión. Vuelva a intentarlo en unos minutos.",
     codeRequired: "Introduzca el código de 6 cifras.",
     passwordRules: "Esta contraseña todavía no cumple todas las reglas.",
     passwordReused: "Elija una contraseña distinta de las tres últimas.",

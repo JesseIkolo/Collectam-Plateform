@@ -181,6 +181,7 @@ const fr = {
     expired: "Ce code a expiré. Demandez-en un nouveau.",
     cooldown: "Un code vient d’être envoyé. Patientez {{seconds}} s avant d’en demander un autre.",
     limit: "Trop de codes demandés pour ce numéro. Réessayez dans une heure.",
+    rate: "Trop de tentatives depuis cette connexion. Réessayez dans quelques minutes.",
     codeRequired: "Saisissez le code à 6 chiffres.",
     passwordRules: "Ce mot de passe ne respecte pas encore toutes les règles.",
     passwordReused: "Choisissez un mot de passe différent des trois derniers.",

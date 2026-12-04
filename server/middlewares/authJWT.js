@@ -37,3 +37,6 @@ module.exports = (roles = []) => {
         next();
     };
 };
+
+// Le limiteur de débit lit le même jeton pour compter par compte.
+module.exports.extractToken = extractToken;

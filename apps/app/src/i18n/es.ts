@@ -328,6 +328,7 @@ const es: Messages = {
     expired: "Este código ha caducado. Pida uno nuevo.",
     cooldown: "Se acaba de enviar un código. Espere {{seconds}} s antes de pedir otro.",
     limit: "Demasiados códigos pedidos para este número. Vuelva a intentarlo en una hora.",
+    rate: "Demasiados intentos desde esta conexión. Vuelva a intentarlo en unos minutos.",
     suspended: "Esta cuenta está suspendida. Contacte con soporte.",
     exists: "Ya existe una cuenta para este número. Inicie sesión.",
     registrationExpired: "Su verificación ha caducado. Pida un código nuevo.",

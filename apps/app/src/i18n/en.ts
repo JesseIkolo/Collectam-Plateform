@@ -328,6 +328,7 @@ const en: Messages = {
     expired: "This code has expired. Ask for a new one.",
     cooldown: "A code has just been sent. Wait {{seconds}} s before asking for another.",
     limit: "Too many codes requested for this number. Try again in an hour.",
+    rate: "Too many attempts from this connection. Try again in a few minutes.",
     suspended: "This account is suspended. Contact support.",
     exists: "An account already exists for this number. Sign in.",
     registrationExpired: "Your verification has expired. Ask for a new code.",

@@ -326,6 +326,7 @@ const fr = {
     expired: "Ce code a expiré. Demandez-en un nouveau.",
     cooldown: "Un code vient d’être envoyé. Patientez {{seconds}} s avant d’en demander un autre.",
     limit: "Trop de codes demandés pour ce numéro. Réessayez dans une heure.",
+    rate: "Trop de tentatives depuis cette connexion. Réessayez dans quelques minutes.",
     suspended: "Ce compte est suspendu. Contactez le support.",
     exists: "Un compte existe déjà pour ce numéro. Connectez-vous.",
     registrationExpired: "Votre vérification a expiré. Redemandez un code.",

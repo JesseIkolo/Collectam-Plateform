@@ -12,6 +12,7 @@ import Reset from "./pages/Reset";
 import TwoFactor from "./pages/TwoFactor";
 
 const Moderation = lazy(() => import("./pages/Moderation"));
+const Dossiers = lazy(() => import("./pages/Dossiers"));
 
 function Loading() {
   const { t } = useTranslation();
@@ -55,6 +56,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Private><Dashboard /></Private>} />
             <Route path="/signalements" element={<Staff><Moderation /></Staff>} />
+            <Route path="/collecteurs" element={<Staff><Dossiers /></Staff>} />
             <Route path="/connexion" element={<Guest><Login /></Guest>} />
             <Route path="/verification" element={<Guest><TwoFactor /></Guest>} />
             <Route path="/mot-de-passe-oublie" element={<Guest><Forgot /></Guest>} />

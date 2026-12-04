@@ -8,8 +8,8 @@ Plateforme de collecte de déchets. Pilote : Douala (Cameroun), paiement par Mob
 |---|---|---|
 | `server/` | API REST : Node.js 20, Express 5, MongoDB (Mongoose 8) | Démarre, authentification testée |
 | `apps/site/` | Site public : landing, waitlist, page d'invitation, carte Instawaste. Vite, React, TypeScript, Tailwind | Relié à l'API de waitlist et à la carte publique |
-| `apps/app/` | Application mobile (usager et collecteur) : inscription et connexion par code WhatsApp, carte d'accueil des dépôts, signalement | Flows 1 et 3 côté usager faits, le reste arrive par sprint |
-| `apps/console/` | Console web : back-office et espaces professionnels, menu à gauche | Connexion en deux étapes et modération des signalements faites |
+| `apps/app/` | Application mobile (usager et collecteur) : inscription et connexion par code WhatsApp, carte d'accueil des dépôts, signalement, dossier et missions du collecteur | Flows 1 et 3 faits, le reste arrive par sprint |
+| `apps/console/` | Console web : back-office et espaces professionnels, menu à gauche | Connexion en deux étapes, modération des signalements et vérification des dossiers collecteur faites |
 | `packages/map/` | Carte Leaflet partagée, fonds de carte configurables. `@collectam/map/reports` : familles et couleurs des repères, sans Leaflet | Utilisée par le site, l'application et la console |
 | `packages/geo/` | Géolocalisation et quartiers de Douala, partagés par le site et l'application | Testé |
 | `packages/tokens/` | Jetons de design exportés de Figma : variables CSS et préréglage Tailwind | Généré, vérifié en CI |
@@ -55,6 +55,7 @@ npm run dev
 | `PORT` | Non | `5000` | Port d'écoute. |
 | `CORS_ORIGIN` | Non | aucune | Origines autorisées à appeler l'API depuis un navigateur, séparées par des virgules. |
 | `NODE_ENV` | Non | `development` | `production` active les cookies `Secure` et masque les OTP dans les logs. |
+| `PRIVATE_DIR` | Non | `server/private` | Dossier des pièces des dossiers collecteur. Jamais servi en accès libre. |
 
 ### Authentification
 
@@ -114,13 +115,13 @@ Pour créer un compte professionnel (le mot de passe est demandé au clavier, sa
 node server/scripts/createProAccount.js --phone "6 99 12 34 56" --name "Nom Prénom" --role admin
 ```
 
-Un collecteur ne reçoit des missions qu'une fois son dossier validé par l'équipe. En attendant l'écran de vérification des dossiers dans la console :
+Un collecteur ne reçoit des missions qu'une fois son dossier validé par l'équipe, dans la rubrique « Dossiers collecteur » de la console (voir plus bas). Pour un essai en local, ce script ouvre les missions sans passer par le dossier :
 
 ```bash
 node server/scripts/verifyCollector.js --phone "6 99 12 34 56"
 ```
 
-Ajouter `--revoke` pour retirer la validation.
+Ajouter `--revoke` pour les refermer.
 
 Autres commandes, à la racine : `npm run typecheck`, `npm test`, `npm run build`.
 
@@ -203,9 +204,26 @@ Les photos sont stockées dans `server/uploads` (ignoré par git). La cible de p
 
 Sur la carte du site, le bouton « Signaler un dépôt » mène à l'application mobile : renseigner `VITE_APP_URL` dans `apps/site/.env`. Sans cette adresse, le bouton propose la waitlist.
 
+### Dossier collecteur
+
+Avant sa première mission, un collecteur dépose son dossier dans l'application (`/dossier`, flow 1, écrans A7 et A8) : pièce d'identité recto et verso, photo de profil, véhicule (type et photo) et compte Mobile Money. Chaque photo part dès qu'elle est prise ; le dossier ne s'envoie que complet. L'équipe le vérifie dans la console (`/collecteurs`, flow 13, écrans R1 et R2) : approuver, demander une correction (photos à refaire et message) ou rejeter avec un motif. Le collecteur est prévenu par WhatsApp.
+
+| Route | Rôle |
+|---|---|
+| `GET /api/dossiers/mine` | Collecteur : son dossier, et ce qu'il manque avant l'envoi. |
+| `POST /api/dossiers/mine/documents/:kind` | Dépose ou remplace une photo (`idFront`, `idBack`, `portrait`, `vehicle`). Formulaire `multipart` : champ `photo`, 2 Mo au plus. |
+| `GET /api/dossiers/mine/documents/:kind` | Relit sa propre photo. |
+| `PATCH /api/dossiers/mine` | Type de véhicule et compte Mobile Money (opérateur, numéro, titulaire). |
+| `POST /api/dossiers/mine/submit` | Envoie le dossier complet : il n'est plus modifiable pendant la vérification. |
+| `GET /api/dossiers?status=` | Équipe : file des dossiers envoyés (jamais les brouillons), avec le compte par statut. |
+| `GET /api/dossiers/:id/documents/:kind` | Équipe : une photo du dossier. |
+| `PATCH /api/dossiers/:id` | Équipe : `approve`, `request` (message et photos à refaire) ou `reject` (motif). La validation ouvre les missions. |
+
+Les photos d'un dossier sont privées : elles sont stockées dans `server/private` (ignoré par git, `PRIVATE_DIR` pour un autre emplacement), hors du dossier servi sous `/uploads`, et ne se lisent que par les deux routes ci-dessus, avec la session du collecteur ou d'un membre de l'équipe.
+
 ### Messages WhatsApp
 
-Les codes de vérification et les confirmations de waitlist partent par WhatsApp, via une extension Chrome installée sur un poste de l'équipe : voir [`tools/whatsapp-bridge/README.md`](tools/whatsapp-bridge/README.md). Sans `BRIDGE_TOKEN` dans `server/.env`, rien n'est envoyé ; en développement, le message s'affiche dans la console de l'API.
+Les codes de vérification, les confirmations de waitlist et les décisions sur un dossier collecteur partent par WhatsApp, via une extension Chrome installée sur un poste de l'équipe : voir [`tools/whatsapp-bridge/README.md`](tools/whatsapp-bridge/README.md). Sans `BRIDGE_TOKEN` dans `server/.env`, rien n'est envoyé ; en développement, le message s'affiche dans la console de l'API.
 
 ## Secrets
 

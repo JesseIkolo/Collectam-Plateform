@@ -1,0 +1,216 @@
+# Collectam
+
+Plateforme de collecte de déchets. Pilote : Douala (Cameroun), paiement par Mobile Money.
+
+## Contenu du dépôt
+
+| Dossier | Rôle | État |
+|---|---|---|
+| `server/` | API REST : Node.js 20, Express 5, MongoDB (Mongoose 8) | Démarre, authentification testée |
+| `apps/site/` | Site public : landing, waitlist, page d'invitation, carte Instawaste. Vite, React, TypeScript, Tailwind | Relié à l'API de waitlist et à la carte publique |
+| `apps/app/` | Application mobile (usager et collecteur) : inscription et connexion par code WhatsApp, carte d'accueil des dépôts, signalement | Flows 1 et 3 côté usager faits, le reste arrive par sprint |
+| `apps/console/` | Console web : back-office et espaces professionnels, menu à gauche | Connexion en deux étapes et modération des signalements faites |
+| `packages/map/` | Carte Leaflet partagée, fonds de carte configurables. `@collectam/map/reports` : familles et couleurs des repères, sans Leaflet | Utilisée par le site, l'application et la console |
+| `packages/geo/` | Géolocalisation et quartiers de Douala, partagés par le site et l'application | Testé |
+| `packages/tokens/` | Jetons de design exportés de Figma : variables CSS et préréglage Tailwind | Généré, vérifié en CI |
+| `packages/ui/` | Composants React alignés sur les composants Figma | 24 composants, testés |
+| `webapp/` | Ancien back-office (Create React App, IBM Carbon) | Référence fonctionnelle, sera abandonné |
+| `collectamadmin/` | Vide | Sera supprimé |
+
+## Prérequis
+
+- Node.js 20 et npm 10
+- MongoDB 6 ou plus, en local (`mongod`) ou sur MongoDB Atlas
+
+## Démarrer l'API
+
+```bash
+cd server
+npm install
+cp .env.example .env
+```
+
+Renseignez ensuite `server/.env`, en particulier `JWT_SECRET` : l'API refuse de démarrer sans lui. Pour en générer un :
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+Puis lancez l'API :
+
+```bash
+npm run dev
+```
+
+`npm run dev` relance le serveur à chaque modification ; `npm start` le lance sans surveillance. L'API écoute sur `http://localhost:5000` ; `GET /api/health` répond `{"status":"ok"}`.
+
+> Sur macOS, le port 5000 peut être occupé par le récepteur AirPlay. Dans ce cas, changez `PORT` dans `server/.env`.
+
+### Variables d'environnement de l'API (`server/.env`)
+
+| Variable | Obligatoire | Valeur par défaut | Rôle |
+|---|---|---|---|
+| `JWT_SECRET` | Oui | aucune | Secret de signature des jetons, 32 caractères au minimum. |
+| `MONGO_URI` | Non | `mongodb://localhost:27017/collectam` | Chaîne de connexion MongoDB. |
+| `PORT` | Non | `5000` | Port d'écoute. |
+| `CORS_ORIGIN` | Non | aucune | Origines autorisées à appeler l'API depuis un navigateur, séparées par des virgules. |
+| `NODE_ENV` | Non | `development` | `production` active les cookies `Secure` et masque les OTP dans les logs. |
+
+### Authentification
+
+| Route | Rôle |
+|---|---|
+| `POST /api/auth/register` | Inscription. Un OTP à 6 chiffres est généré. |
+| `POST /api/auth/verify-otp` | Validation de l'OTP : `{ otp, identifier }`. |
+| `POST /api/auth/login` | Connexion : `{ identifier, password }`. Pose le cookie httpOnly `token`. |
+| `GET /api/auth/me` | Utilisateur connecté. |
+| `POST /api/auth/logout` | Supprime le cookie. |
+| `POST /api/auth/request-password-reset`, `verify-reset-otp`, `update-password` | Réinitialisation du mot de passe par OTP. |
+
+Les routes protégées lisent le jeton dans le cookie `token` ou, à défaut, dans l'en-tête `Authorization: Bearer <jeton>`.
+
+L'envoi des OTP par SMS ou WhatsApp n'est pas encore branché : hors production, le code s'affiche dans la console du serveur.
+
+### Tests
+
+```bash
+cd server
+npm test
+```
+
+Les tests utilisent une base MongoDB en mémoire : aucun `mongod` n'est nécessaire. Le premier lancement télécharge le binaire MongoDB.
+
+## Démarrer le front
+
+Le front est organisé en espaces de travail npm (`packages/*`, `apps/*`). Une seule installation, à la racine du dépôt :
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Le site s'ouvre sur `http://localhost:3000`. En développement, `/api` est relayé vers l'API locale (`http://localhost:5000`) ; si elle écoute ailleurs, lancez `API_PROXY_TARGET=http://localhost:5050 npm run dev`.
+
+L'application mobile se lance à part, sur `http://localhost:3100` :
+
+```bash
+npm run dev:app
+```
+
+Sans `BRIDGE_TOKEN`, le code de vérification s'affiche dans la console de l'API.
+
+La console web se lance sur `http://localhost:3200` :
+
+```bash
+npm run dev:console
+```
+
+Pour créer un compte professionnel (le mot de passe est demandé au clavier, sans s'afficher) :
+
+```bash
+node server/scripts/createProAccount.js --phone "6 99 12 34 56" --name "Nom Prénom" --role admin
+```
+
+Un collecteur ne reçoit des missions qu'une fois son dossier validé par l'équipe. En attendant l'écran de vérification des dossiers dans la console :
+
+```bash
+node server/scripts/verifyCollector.js --phone "6 99 12 34 56"
+```
+
+Ajouter `--revoke` pour retirer la validation.
+
+Autres commandes, à la racine : `npm run typecheck`, `npm test`, `npm run build`.
+
+| Variable (`apps/site/.env`) | Rôle |
+|---|---|
+| `VITE_API_URL` | Adresse de l'API en production. Vide en développement. |
+| `API_PROXY_TARGET` | Cible du relais `/api` en développement. |
+
+### Jetons de design
+
+`packages/tokens/src/tokens.json` reprend les variables Figma (couleurs, espacements, rayons, durées, typographie). Après une modification, régénérez le CSS :
+
+```bash
+npm run build -w @collectam/tokens
+```
+
+Dans le code, on n'écrit ni couleur ni dimension en dur : `bg-surface`, `text-secondary`, `p-16`, `gap-8`, `rounded-lg`, `text-heading-h2`.
+
+### Waitlist
+
+| Route | Rôle |
+|---|---|
+| `POST /api/waiting-list` | Inscription : nom, numéro WhatsApp (+237), quartier, profil, e-mail facultatif, code de parrainage facultatif. Renvoie le prénom, la position dans le quartier et le code de parrainage. |
+| `GET /api/waiting-list/count` | Nombre d'inscrits. |
+| `GET /api/waiting-list/invite/:code` | Prénom du parrain, pour la page d'invitation `/i/:code`. |
+
+Si une base existante contient déjà la collection `waitingusers`, lancez `WaitingUser.syncIndexes()` une fois : l'index d'unicité de l'e-mail a changé (l'e-mail est devenu facultatif).
+
+### Connexion par téléphone
+
+Inscription et connexion mobile sans mot de passe (flow 1, écrans A3 à A6, B1 et B2).
+
+| Route | Rôle |
+|---|---|
+| `POST /api/auth/phone/request` | Envoie un code à 6 chiffres par WhatsApp. 45 s entre deux envois, 3 codes par heure et par numéro. |
+| `POST /api/auth/phone/verify` | Vérifie le code (3 essais, valable 10 min). Compte existant : session ouverte. Sinon : jeton d'inscription. |
+| `POST /api/auth/phone/register` | Crée le compte avec le jeton d'inscription (nom, profil, quartier, repère, position facultative). |
+| `POST /api/auth/refresh` | Renouvelle la session. Le jeton de rafraîchissement est remplacé à chaque appel. |
+| `POST /api/auth/logout` | Ferme la session. |
+
+La session tient dans deux cookies `httpOnly` : `token` (accès, 15 minutes) et `refresh` (30 jours, envoyé seulement à `/api/auth`). Si un ancien jeton de rafraîchissement est rejoué, toute la connexion est fermée.
+
+Si une base existante contient déjà des comptes, lancez `User.syncIndexes()` une fois : le téléphone devient unique et l'e-mail facultatif.
+
+### Connexion web des espaces professionnels
+
+Numéro et mot de passe, puis code par WhatsApp (flow 1, écrans C1, C2, C4 et C5).
+
+| Route | Rôle |
+|---|---|
+| `POST /api/auth/web/login` | Vérifie le mot de passe. Appareil de confiance : session ouverte. Sinon : code envoyé. Verrou de 15 min après 5 échecs. |
+| `POST /api/auth/web/verify` | Vérifie le code et ouvre la session. `trustDevice` dispense du code pendant 30 jours sur cet appareil. |
+| `POST /api/auth/web/resend` | Renvoie le code de la seconde étape. |
+| `POST /api/auth/web/password/request` | Mot de passe oublié : envoie un code si le compte existe, même réponse sinon. |
+| `POST /api/auth/web/password/reset` | Nouveau mot de passe (12 caractères, une lettre et un chiffre, différent des 3 derniers). Ferme les autres sessions. |
+
+### Signalements Instawaste
+
+Signalement d'un dépôt sauvage avec position et photos (flow 3, écrans S1 à S7), carte d'accueil de l'application (`/accueil`, écran S0), missions de nettoyage des collecteurs (`/missions`, écrans S9 et S10), avant et après pour l'auteur (`/signalements/:id`, écran S8), carte publique sur le site (`/instawaste`, écrans W1 à W3) et modération dans la console (`/signalements`, écran BO1).
+
+Sur la carte d'accueil, chaque personne voit les dépôts vérifiés par l'équipe et ses propres signalements encore en vérification. Elle peut confirmer avoir vu un dépôt signalé par quelqu'un d'autre.
+
+| Route | Rôle |
+|---|---|
+| `POST /api/reports` | Crée un signalement : 1 à 3 photos (JPEG, PNG ou WebP, 2 Mo chacune), position, types, volume. 10 par jour et par personne. |
+| `GET /api/reports/nearby` | Dépôts déjà signalés à moins de 50 m, pour éviter les doublons. L'équipe peut élargir jusqu'à 200 m (`radius`) pour retrouver l'original d'un doublon. |
+| `POST /api/reports/:id/confirm` | « C'est le même dépôt » ou « Je l'ai vu aussi » : une confirmation par personne. `already` vaut `true` si elle était déjà donnée. |
+| `GET /api/reports/mine` | Mes signalements et leur suivi. |
+| `GET /api/reports/:id` | Un signalement. L'auteur et l'équipe lisent la fiche complète ; les autres comptes ne lisent que la fiche publique, et seulement après vérification. |
+| `GET /api/reports/map` | Carte publique, sans connexion : seulement les signalements vérifiés, sans photo ni auteur, avec les chiffres (signalés, nettoyés, quartiers). |
+| `GET /api/reports/map/:id` | Fiche publique d'un point : types, volume, statut, confirmations. Ni photo, ni auteur, ni texte libre. |
+| `GET /api/reports` et `PATCH /api/reports/:id/status` | Modération, réservée à l'équipe : file par statut avec sa taille et l'historique de l'auteur ; valider, rejeter avec un motif, marquer en doublon. `?queue=preuves` donne les photos « après » à vérifier. Repasser un signalement à « validé » le rouvre : la mission et sa preuve sont effacées. |
+| `GET /api/reports/missions` | Collecteurs dont le dossier est validé : mes missions en cours, et les dépôts validés à nettoyer, du plus proche au plus loin si `lat` et `lng` sont donnés. Jamais les déchets dangereux, ni ses propres signalements. Avant d'accepter, seulement la fiche publique. |
+| `POST /api/reports/:id/accept`, `/decline`, `/release` | Accepter une mission (3 en cours au plus ; le repère et les photos d'origine sont alors lisibles), la refuser, ou l'abandonner. |
+| `POST /api/reports/:id/proof` | Photo « après », envoyée à 50 m au plus du dépôt. Le signalement reste « assigné » jusqu'à la vérification de l'équipe. |
+| `PATCH /api/reports/:id/proof` | Équipe : accepter la photo (le dépôt passe à « nettoyé ») ou la refuser avec un motif (le collecteur en reprend une). |
+| `POST /api/reports/:id/feedback` | L'auteur dit si le nettoyage est complet. Un « non » fait remonter le dépôt en tête de la file « Nettoyés » de l'équipe. |
+
+Les photos sont stockées dans `server/uploads` (ignoré par git). La cible de production est Cloudflare R2 : seul `server/services/storageService.js` est à compléter. Les fonds de carte viennent d'OpenStreetMap pour les essais ; en production, renseigner `VITE_MAP_TILES_URL` et `VITE_MAP_ATTRIBUTION`.
+
+Sur la carte du site, le bouton « Signaler un dépôt » mène à l'application mobile : renseigner `VITE_APP_URL` dans `apps/site/.env`. Sans cette adresse, le bouton propose la waitlist.
+
+### Messages WhatsApp
+
+Les codes de vérification et les confirmations de waitlist partent par WhatsApp, via une extension Chrome installée sur un poste de l'équipe : voir [`tools/whatsapp-bridge/README.md`](tools/whatsapp-bridge/README.md). Sans `BRIDGE_TOKEN` dans `server/.env`, rien n'est envoyé ; en développement, le message s'affiche dans la console de l'API.
+
+## Secrets
+
+Aucun fichier `.env` ne doit être committé : ils sont ignorés par git, seuls les `.env.example` (sans valeurs) sont suivis.
+
+## Intégration continue
+
+`.github/workflows/ci.yml` s'exécute sur chaque pull request et sur les branches `main` et `development` : installation, lint s'il existe, tests de l'API ; vérification des types, tests et compilation du front (jetons, composants, site).

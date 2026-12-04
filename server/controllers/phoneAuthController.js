@@ -23,6 +23,8 @@ const publicUser = (user) => ({
     role: user.role,
     type: user.type,
     profile: user.profile,
+    // Seuls les collecteurs dont le dossier est validé reçoivent des missions.
+    collectorVerified: user.role === 'collector' ? Boolean(user.collectorVerifiedAt) : undefined,
     quartier: user.quartier,
     lang: user.lang,
 });

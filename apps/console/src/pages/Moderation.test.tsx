@@ -15,7 +15,10 @@ const report = (over: Record<string, unknown>) => ({
 });
 const second = report({ id: "665f00000000000000d4e5f6", quartier: "Bépanda", types: ["dangereux"], hazard: "medical", photos: ["/uploads/reports/ccc.jpg"], confirmations: 0, accuracy: 0, landmark: undefined, reporter: { name: "Junior B.", profile: "collecteur", total: 1, validated: 0 } });
 
-function mockApi({ user = manager, queue = [report({}), second], nearby = [] as unknown[] } = {}) {
+const proofReport = report({ status: "assigne", collector: { name: "Ibrahim Tchakounté" }, proof: { photo: "/uploads/proofs/apres.jpg", distance: 6, accuracy: 8, at: recent } });
+const contestedReport = report({ id: "665f00000000000000aaaaaa", status: "nettoye", collector: { name: "Ibrahim Tchakounté" }, cleaned: { photo: "/uploads/proofs/apres.jpg", at: recent, by: "Ibrahim T." }, feedback: { complete: false } });
+
+function mockApi({ user = manager, queue = [report({}), second], nearby = [] as unknown[], proofs = [] as unknown[], cleaned = [] as unknown[] } = {}) {
   const calls: { method: string; path: string; body: Record<string, unknown> }[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const path = url.replace(/^.*\/api/, "");
@@ -23,7 +26,9 @@ function mockApi({ user = manager, queue = [report({}), second], nearby = [] as 
     calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : {} });
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
     if (path === "/auth/me") return json({ user });
-    if (path.startsWith("/reports?status=")) return json({ reports: path.endsWith("en_verification") ? queue : [], counts: { en_verification: queue.length, valide: 3, assigne: 0, nettoye: 0, rejete: 1, doublon: 0 } });
+    const counts = { en_verification: queue.length, valide: 3, assigne: proofs.length, nettoye: cleaned.length, rejete: 1, doublon: 0 };
+    if (path === "/reports?queue=preuves") return json({ reports: proofs, counts, proofs: proofs.length, contested: cleaned.length });
+    if (path.startsWith("/reports?status=")) return json({ reports: path.endsWith("en_verification") ? queue : path.endsWith("nettoye") ? cleaned : [], counts, proofs: proofs.length, contested: cleaned.length });
     if (path.startsWith("/reports/nearby")) return json({ reports: nearby });
     if (method === "PATCH") return json({ report: { id: "x", status: "valide" } });
     return json({ message: "inconnu" }, 404);
@@ -129,5 +134,61 @@ describe("modération des signalements", () => {
     expect(await screen.findByRole("heading", { name: "Bonjour Flore" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Signalements" })).not.toBeInTheDocument();
     expect(window.location.pathname).toBe("/");
+  });
+
+  it("compare l'avant et l'après d'une preuve de nettoyage, puis la valide", async () => {
+    const calls = mockApi({ proofs: [proofReport] });
+    render(<App />);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("radio", { name: "Preuves à vérifier · 1" }));
+
+    const queue = screen.getByRole("region", { name: "File des signalements" });
+    expect(await within(queue).findByRole("button", { name: /Ndokoti/ })).toHaveTextContent("Preuve à vérifier");
+    const detail = screen.getByRole("region", { name: "Signalement sélectionné" });
+    expect(within(detail).getByRole("img", { name: "Le dépôt avant le nettoyage" })).toHaveAttribute("src", "/uploads/reports/aaa.jpg");
+    expect(within(detail).getByRole("img", { name: "Le lieu après le nettoyage" })).toHaveAttribute("src", "/uploads/proofs/apres.jpg");
+    expect(within(detail).getByText("Ibrahim Tchakounté")).toBeInTheDocument();
+    expect(within(detail).getByText("À 6 m du dépôt · GPS ± 8 m")).toBeInTheDocument();
+
+    await ui.click(within(detail).getByRole("button", { name: "Valider le nettoyage" }));
+    expect(await screen.findByText("Nettoyage validé : le dépôt est marqué comme nettoyé.")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "PATCH")).toMatchObject({ path: "/reports/665f00000000000000a1b2c3/proof", body: { decision: "accept" } });
+    expect(screen.getByRole("radio", { name: "Preuves à vérifier · 0" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Nettoyés · 1" })).toBeInTheDocument();
+    expect(screen.getByText("Les photos « après » envoyées par les collecteurs arrivent ici.")).toBeInTheDocument();
+  });
+
+  it("refuse une preuve avec un motif rédigé pour le collecteur", async () => {
+    const calls = mockApi({ proofs: [proofReport] });
+    render(<App />);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("radio", { name: "Preuves à vérifier · 1" }));
+    const detail = await screen.findByRole("region", { name: "Signalement sélectionné" });
+
+    await ui.click(within(detail).getByRole("button", { name: "Refuser la photo" }));
+    await ui.click(within(detail).getByRole("button", { name: "Confirmer le refus" }));
+    expect(within(detail).getByRole("alert")).toHaveTextContent("Choisissez un motif.");
+    await ui.click(within(detail).getByRole("radio", { name: "Déchets restants" }));
+    expect(within(detail).getByText("Il reste des déchets sur la photo.")).toBeInTheDocument();
+    await ui.click(within(detail).getByRole("button", { name: "Confirmer le refus" }));
+
+    expect(await screen.findByText("Photo refusée. Le collecteur verra le motif et devra en reprendre une.")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ decision: "refuse", reason: "Il reste des déchets sur la photo." });
+  });
+
+  it("signale un nettoyage contesté par l'auteur et laisse rouvrir le signalement", async () => {
+    const calls = mockApi({ cleaned: [contestedReport] });
+    render(<App />);
+    const ui = userEvent.setup();
+    await ui.click(await screen.findByRole("radio", { name: "Nettoyés · 1" }));
+
+    const queue = screen.getByRole("region", { name: "File des signalements" });
+    expect(await within(queue).findByRole("button", { name: /Ndokoti/ })).toHaveTextContent("Contesté");
+    const detail = screen.getByRole("region", { name: "Signalement sélectionné" });
+    expect(within(detail).getByText("Nettoyage incomplet")).toBeInTheDocument();
+    await ui.click(within(detail).getByRole("button", { name: "Rouvrir le signalement" }));
+    expect(await screen.findByText("Signalement rouvert : il est de nouveau proposé aux collecteurs.")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "PATCH")).toMatchObject({ path: "/reports/665f00000000000000aaaaaa/status", body: { status: "valide" } });
+    expect(screen.getByRole("radio", { name: "Validés · 4" })).toBeInTheDocument();
   });
 });

@@ -3,13 +3,14 @@ import { Check, Copy, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge, Button, cn, Dialog, EmptyState, FilterBar, FilterChip, RadioCardGroup, Skeleton, Textarea, type BadgeTone } from "@collectam/ui";
 import { Shell } from "../components/Shell";
-import { api, DUPLICATE_SEARCH_M, fileUrl, type Decision, type ModerationReport, type NearbyReport, type ReportStatus, type WasteType } from "../lib/api";
+import { api, DUPLICATE_SEARCH_M, fileUrl, type Decision, type ModerationReport, type NearbyReport, type Queue, type ReportStatus, type WasteType } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ago } from "../lib/time";
 
 const MapView = lazy(() => import("@collectam/map"));
 
-const STATUSES: ReportStatus[] = ["en_verification", "valide", "assigne", "nettoye", "rejete", "doublon"];
+// Les deux files où l'équipe a quelque chose à décider viennent en premier.
+const QUEUES: Queue[] = ["en_verification", "preuves", "valide", "assigne", "nettoye", "rejete", "doublon"];
 const STATUS_TONE: Record<ReportStatus, BadgeTone> = { en_verification: "warning", valide: "info", assigne: "brand", nettoye: "success", rejete: "danger", doublon: "neutral" };
 // Une décision reste corrigeable tant qu'aucun collecteur n'est en route.
 const DECIDABLE: ReportStatus[] = ["en_verification", "valide"];
@@ -26,6 +27,17 @@ const REASON_TEXT = {
 type Preset = keyof typeof REASON_TEXT;
 const REASONS: (Preset | "other")[] = ["blurry", "notDump", "outside", "cleaned", "abuse", "other"];
 
+// Motif lu par le collecteur quand sa photo « après » est refusée.
+const PROOF_REASON_TEXT = {
+  remains: "Il reste des déchets sur la photo.",
+  otherPlace: "La photo ne montre pas le même endroit que la photo d’origine.",
+  blurry: "La photo est trop floue pour vérifier le nettoyage.",
+} as const;
+type ProofPreset = keyof typeof PROOF_REASON_TEXT;
+const PROOF_REASONS: (ProofPreset | "other")[] = ["remains", "otherPlace", "blurry", "other"];
+
+const contested = (r: ModerationReport) => r.status === "nettoye" && r.feedback?.complete === false;
+
 const shortId = (id: string) => `#${id.slice(-6).toUpperCase()}`;
 
 /** Figma : BO1 · Modération des signalements (flow 3). */
@@ -33,10 +45,11 @@ export default function Moderation() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const { user } = useAuth();
-  const [status, setStatus] = useState<ReportStatus>("en_verification");
+  const [status, setStatus] = useState<Queue>("en_verification");
   // undefined : chargement ; null : l'API n'a pas répondu.
   const [reports, setReports] = useState<ModerationReport[] | null | undefined>(undefined);
   const [counts, setCounts] = useState<Record<ReportStatus, number> | null>(null);
+  const [proofCount, setProofCount] = useState<number | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
 
@@ -48,6 +61,7 @@ export default function Moderation() {
         if (!active) return;
         setReports(r.reports);
         setCounts(r.counts);
+        setProofCount(r.proofs ?? 0);
         setSelectedId(r.reports[0]?.id ?? null);
       })
       .catch(() => { if (active) setReports(null); });
@@ -58,19 +72,37 @@ export default function Moderation() {
   const typeNames = useCallback((types: WasteType[]) => types.map((x) => t(`moderation.type.${x}`)).join(" · "), [t]);
   const placeName = (quartier?: string) => quartier || t("moderation.unknownPlace");
 
-  // La décision est enregistrée : le signalement quitte la file affichée, et on passe au suivant.
-  const decided = (report: ModerationReport, next: Decision["status"]) => {
+  // Le signalement quitte la file affichée, et on passe au suivant.
+  const leave = (report: ModerationReport) => {
     const index = reports?.findIndex((r) => r.id === report.id) ?? -1;
     const rest = (reports ?? []).filter((r) => r.id !== report.id);
     setReports(rest);
     setSelectedId(rest[Math.min(Math.max(index, 0), rest.length - 1)]?.id ?? null);
-    setCounts((c) => (c ? { ...c, [report.status]: Math.max(0, c[report.status] - 1), [next]: c[next] + 1 } : c));
-    setNotice(t(`moderation.done.${next}`));
+  };
+  const move = (from: ReportStatus, to: ReportStatus) => setCounts((c) => (c ? { ...c, [from]: Math.max(0, c[from] - 1), [to]: c[to] + 1 } : c));
+
+  // La décision est enregistrée. Un nettoyage contesté qui repasse à « validé » est une réouverture.
+  const decided = (report: ModerationReport, next: Decision["status"]) => {
+    leave(report);
+    move(report.status, next);
+    setNotice(t(report.status === "nettoye" ? "moderation.reopened" : `moderation.done.${next}`));
+  };
+
+  // Photo « après » acceptée : le dépôt est nettoyé. Refusée : la mission reste au collecteur, sans photo.
+  const proofDecided = (report: ModerationReport, accepted: boolean) => {
+    setProofCount((n) => (n === null ? n : Math.max(0, n - 1)));
+    if (accepted) move("assigne", "nettoye");
+    if (accepted || status === "preuves") leave(report);
+    else setReports((list) => list?.map((r) => (r.id === report.id ? { ...r, proof: null } : r)));
+    setNotice(t(accepted ? "moderation.proofAccepted" : "moderation.proofRefusedDone"));
   };
 
   if (!user) return null;
   const selected = reports?.find((r) => r.id === selectedId) ?? null;
-  const filters = STATUSES.map((s) => ({ value: s, label: counts ? `${t(`moderation.queueName.${s}`)} · ${counts[s].toLocaleString(lang)}` : t(`moderation.queueName.${s}`) }));
+  const filters = QUEUES.map((q) => {
+    const count = q === "preuves" ? proofCount : counts?.[q] ?? null;
+    return { value: q, label: count === null ? t(`moderation.queueName.${q}`) : `${t(`moderation.queueName.${q}`)} · ${count.toLocaleString(lang)}` };
+  });
 
   return (
     <Shell user={user}>
@@ -90,7 +122,7 @@ export default function Moderation() {
           ) : reports === null ? (
             <EmptyState title={t("moderation.error")} action={<Button variant="secondary" onClick={load}>{t("moderation.retry")}</Button>} />
           ) : reports.length === 0 ? (
-            <EmptyState title={t("moderation.emptyTitle")} text={t(status === "en_verification" ? "moderation.emptyQueue" : "moderation.emptyOther")} />
+            <EmptyState title={t("moderation.emptyTitle")} text={t(status === "en_verification" ? "moderation.emptyQueue" : status === "preuves" ? "moderation.emptyProofs" : "moderation.emptyOther")} />
           ) : (
             <ul className="flex flex-col">
               {reports.map((r) => {
@@ -104,6 +136,8 @@ export default function Moderation() {
                         <span className="truncate text-caption text-secondary">{r.reporter?.name ?? t("moderation.deleted")} · {ago(r.createdAt, lang)}</span>
                       </span>
                       {r.types.includes("dangereux") ? <Badge tone="danger">{t("moderation.danger")}</Badge> : null}
+                      {r.proof ? <Badge tone="warning">{t("moderation.proofBadge")}</Badge> : null}
+                      {contested(r) ? <Badge tone="danger">{t("moderation.contested")}</Badge> : null}
                     </button>
                   </li>
                 );
@@ -113,7 +147,7 @@ export default function Moderation() {
         </section>
 
         {selected ? (
-          <ReportDetail key={selected.id} report={selected} title={`${placeName(selected.quartier)} · ${shortId(selected.id)}`} typeNames={typeNames} onDecided={decided} />
+          <ReportDetail key={selected.id} report={selected} title={`${placeName(selected.quartier)} · ${shortId(selected.id)}`} typeNames={typeNames} onDecided={decided} onProofDecided={proofDecided} />
         ) : reports && reports.length > 0 ? (
           <p className="rounded-lg border border-default bg-surface p-24 text-body-s text-secondary">{t("moderation.select")}</p>
         ) : null}
@@ -136,12 +170,15 @@ interface DetailProps {
   title: string;
   typeNames: (types: WasteType[]) => string;
   onDecided: (report: ModerationReport, status: Decision["status"]) => void;
+  onProofDecided: (report: ModerationReport, accepted: boolean) => void;
 }
 
-function ReportDetail({ report, title, typeNames, onDecided }: DetailProps) {
+interface Zoom { src: string; title: string; alt: string }
+
+function ReportDetail({ report, title, typeNames, onDecided, onProofDecided }: DetailProps) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-  const [zoomed, setZoomed] = useState<number | null>(null);
+  const [zoomed, setZoomed] = useState<Zoom | null>(null);
   const [mode, setMode] = useState<"reject" | "duplicate" | null>(null);
   const [reason, setReason] = useState<Preset | "other" | null>(null);
   const [other, setOther] = useState("");
@@ -183,6 +220,8 @@ function ReportDetail({ report, title, typeNames, onDecided }: DetailProps) {
   };
 
   const decidable = DECIDABLE.includes(report.status);
+  // Photo « après » : à vérifier (preuve en attente) ou déjà acceptée (dépôt nettoyé).
+  const after = report.proof?.photo ?? report.cleaned?.photo ?? null;
   const profile = report.reporter?.profile && ["menage", "entreprise", "collecteur"].includes(report.reporter.profile) ? report.reporter.profile : "autre";
 
   return (
@@ -192,10 +231,45 @@ function ReportDetail({ report, title, typeNames, onDecided }: DetailProps) {
         <Badge tone={STATUS_TONE[report.status]}>{t(`moderation.status.${report.status}`)}</Badge>
       </div>
 
+      {after ? (
+        <div className="flex flex-col gap-16 rounded-md bg-subtle p-16">
+          <h3 className="text-label-l text-primary">{t(report.proof ? "moderation.proofTitle" : "moderation.cleanedTitle")}</h3>
+          <div className="grid grid-cols-2 gap-8">
+            {([["before", report.photos[0] ?? ""], ["after", after]] as const).map(([which, src]) => (
+              <figure key={which} className="flex flex-col gap-4">
+                <button type="button" onClick={() => setZoomed({ src, title: t(`moderation.${which}`), alt: t(`moderation.${which}Alt`) })} aria-label={t("moderation.zoom", { which: t(`moderation.${which}`) })} className="ct-focus block w-full overflow-hidden rounded-md bg-surface">
+                  <img src={fileUrl(src)} alt={t(`moderation.${which}Alt`)} className="h-[180px] w-full object-cover" />
+                </button>
+                <figcaption className="text-caption text-secondary">{t(`moderation.${which}`)}</figcaption>
+              </figure>
+            ))}
+          </div>
+          <dl className="flex flex-col gap-12">
+            {report.collector ? <Row label={t("moderation.field.collector")}>{report.collector.name}</Row> : null}
+            {report.proof ? (
+              <>
+                <Row label={t("moderation.field.proofPosition")}>{t("moderation.proofDistance", { distance: report.proof.distance, accuracy: report.proof.accuracy })}</Row>
+                <Row label={t("moderation.field.proofSent")}>{ago(report.proof.at, lang)}</Row>
+              </>
+            ) : null}
+            {report.cleaned ? <Row label={t("moderation.field.cleanedAt")}>{ago(report.cleaned.at, lang)}</Row> : null}
+            {report.feedback ? <Row label={t("moderation.field.feedback")}>{t(report.feedback.complete ? "moderation.feedbackComplete" : "moderation.feedbackIncomplete")}</Row> : null}
+          </dl>
+          {report.proof ? <ProofReview report={report} onDone={(accepted) => onProofDecided(report, accepted)} /> : null}
+          {contested(report) ? (
+            <div className="flex flex-col items-start gap-8">
+              <Button variant="secondary" loading={busy} onClick={() => send({ status: "valide" })}>{t("moderation.reopen")}</Button>
+              <p className="text-caption text-secondary">{t("moderation.reopenHint")}</p>
+              {failed ? <p role="alert" className="text-caption text-danger">{t("moderation.failed")}</p> : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       <ul aria-label={t("moderation.photos")} className={cn("grid gap-8", report.photos.length > 1 ? "grid-cols-2" : "grid-cols-1")}>
         {report.photos.map((photo, i) => (
           <li key={photo}>
-            <button type="button" onClick={() => setZoomed(i)} aria-label={t("moderation.photoOpen", { n: i + 1, total: report.photos.length })} className="ct-focus block w-full overflow-hidden rounded-md bg-subtle">
+            <button type="button" onClick={() => setZoomed({ src: photo, title: t("moderation.photoTitle", { n: i + 1, total: report.photos.length }), alt: t("moderation.photoAlt", { n: i + 1, total: report.photos.length }) })} aria-label={t("moderation.photoOpen", { n: i + 1, total: report.photos.length })} className="ct-focus block w-full overflow-hidden rounded-md bg-subtle">
               <img src={fileUrl(photo)} alt={t("moderation.photoAlt", { n: i + 1, total: report.photos.length })} className="h-[160px] w-full object-cover" />
             </button>
           </li>
@@ -283,9 +357,71 @@ function ReportDetail({ report, title, typeNames, onDecided }: DetailProps) {
         <MapView center={report} zoom={16} position={report} label={t("moderation.mapLabel")} className="h-[200px] w-full rounded-md border border-default" />
       </Suspense>
 
-      <Dialog open={zoomed !== null} onOpenChange={(open) => { if (!open) setZoomed(null); }} title={t("moderation.photoTitle", { n: (zoomed ?? 0) + 1, total: report.photos.length })} closeLabel={t("moderation.close")}>
-        {zoomed !== null ? <img src={fileUrl(report.photos[zoomed]!)} alt={t("moderation.photoAlt", { n: zoomed + 1, total: report.photos.length })} className="max-h-[70dvh] w-full rounded-md object-contain" /> : null}
+      <Dialog open={zoomed !== null} onOpenChange={(open) => { if (!open) setZoomed(null); }} title={zoomed?.title ?? ""} closeLabel={t("moderation.close")}>
+        {zoomed ? <img src={fileUrl(zoomed.src)} alt={zoomed.alt} className="max-h-[70dvh] w-full rounded-md object-contain" /> : null}
       </Dialog>
     </section>
+  );
+}
+
+/** Vérification de la photo « après » : accepter, ou refuser avec un motif que le collecteur lira. */
+function ProofReview({ report, onDone }: { report: ModerationReport; onDone: (accepted: boolean) => void }) {
+  const { t } = useTranslation();
+  const [refusing, setRefusing] = useState(false);
+  const [reason, setReason] = useState<ProofPreset | "other" | null>(null);
+  const [other, setOther] = useState("");
+  const [reasonError, setReasonError] = useState<"reasonRequired" | "reasonTooShort" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const send = async (accepted: boolean, text = "") => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await api.reviewProof(report.id, accepted ? { decision: "accept" } : { decision: "refuse", reason: text });
+      onDone(accepted);
+    } catch {
+      setFailed(true);
+      setBusy(false);
+    }
+  };
+
+  const refuse = () => {
+    if (!reason) return setReasonError("reasonRequired");
+    const text = reason === "other" ? other.trim() : PROOF_REASON_TEXT[reason];
+    if (text.length < 5) return setReasonError("reasonTooShort");
+    setReasonError(null);
+    return send(false, text);
+  };
+
+  return (
+    <div className="flex flex-col gap-16">
+      <h4 className="text-label-l text-primary">{t("moderation.proofDecision")}</h4>
+      {refusing ? (
+        <>
+          <div role="radiogroup" aria-label={t("moderation.proofReasonLabel")} className="flex flex-wrap gap-8">
+            {PROOF_REASONS.map((r) => (
+              <FilterChip key={r} role="radio" selected={reason === r} onSelectedChange={() => { setReason(r); setReasonError(null); }}>{t(`moderation.proofReason.${r}`)}</FilterChip>
+            ))}
+          </div>
+          {reason && reason !== "other" ? <p className="rounded-md bg-surface p-12 text-body-s text-primary"><span className="block text-caption text-secondary">{t("moderation.proofReasonPreview")}</span>{PROOF_REASON_TEXT[reason]}</p> : null}
+          {reason === "other" ? <Textarea label={t("moderation.reasonOther")} hint={t("moderation.proofReasonOtherHint")} maxLength={200} value={other} onChange={(e) => { setOther(e.target.value); setReasonError(null); }} /> : null}
+          {reasonError ? <p role="alert" className="text-caption text-danger">{t(`moderation.${reasonError}`)}</p> : null}
+          <div className="flex flex-wrap gap-8">
+            <Button variant="danger" loading={busy} onClick={refuse}>{t("moderation.confirmProofRefuse")}</Button>
+            <Button variant="ghost" disabled={busy} onClick={() => setRefusing(false)}>{t("moderation.cancel")}</Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-8">
+            <Button variant="eco" loading={busy} onClick={() => send(true)} icon={<Check size={20} />}>{t("moderation.proofAccept")}</Button>
+            <Button variant="danger" disabled={busy} onClick={() => setRefusing(true)} icon={<X size={20} />}>{t("moderation.proofRefuse")}</Button>
+          </div>
+          <p className="text-caption text-secondary">{t("moderation.proofAcceptHint")}</p>
+        </>
+      )}
+      {failed ? <p role="alert" className="text-caption text-danger">{t("moderation.failed")}</p> : null}
+    </div>
   );
 }

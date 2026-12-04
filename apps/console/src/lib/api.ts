@@ -70,7 +70,19 @@ export interface ModerationReport {
   confirmations: number;
   createdAt: string;
   reporter: { name: string; profile?: string; total: number; validated: number } | null;
+  /** Collecteur qui a accepté la mission. */
+  collector?: { name: string } | null;
+  /** Photo « après » qui attend la vérification de l'équipe, avec la distance au dépôt à l'envoi. */
+  proof?: { photo: string; distance: number; accuracy: number; at: string } | null;
+  /** Nettoyage vérifié : la photo « après », son heure et le collecteur. */
+  cleaned?: { photo: string; at: string; by?: string };
+  /** Réponse de l'auteur à « Le nettoyage est-il complet ? ». */
+  feedback?: { complete: boolean };
 }
+/** Files de la modération : une par statut, plus celle des photos « après » à vérifier. */
+export type Queue = ReportStatus | "preuves";
+export type ProofDecision = { decision: "accept" } | { decision: "refuse"; reason: string };
+export interface ReportList { reports: ModerationReport[]; counts: Record<ReportStatus, number>; proofs?: number; contested?: number }
 export interface NearbyReport { id: string; quartier?: string; types: WasteType[]; status: ReportStatus; confirmations: number; createdAt: string; distance: number }
 export type Decision = { status: "valide" } | { status: "rejete"; reason: string } | { status: "doublon"; duplicateOf: string };
 
@@ -85,7 +97,8 @@ export const api = {
   resetPassword: (phone: string, code: string, password: string) => call<{ user: User }>("/auth/web/password/reset", { method: "POST", body: { phone, code, password } }),
   me: () => call<{ user: User }>("/auth/me", { renew: true }),
   logout: () => call<{ message: string }>("/auth/logout", { method: "POST" }),
-  reports: (status: ReportStatus) => call<{ reports: ModerationReport[]; counts: Record<ReportStatus, number> }>(`/reports?status=${status}`, { renew: true }),
+  reports: (queue: Queue) => call<ReportList>(queue === "preuves" ? "/reports?queue=preuves" : `/reports?status=${queue}`, { renew: true }),
+  reviewProof: (id: string, decision: ProofDecision) => call<{ report: { id: string; status: ReportStatus } }>(`/reports/${id}/proof`, { method: "PATCH", body: decision, renew: true }),
   review: (id: string, decision: Decision) => call<{ report: { id: string; status: ReportStatus } }>(`/reports/${id}/status`, { method: "PATCH", body: decision, renew: true }),
   nearbyReports: (lat: number, lng: number) => call<{ reports: NearbyReport[] }>(`/reports/nearby?lat=${lat}&lng=${lng}&radius=${DUPLICATE_SEARCH_M}`, { renew: true }),
 };

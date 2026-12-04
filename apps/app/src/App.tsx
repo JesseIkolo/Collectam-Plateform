@@ -5,12 +5,15 @@ import { EmptyState, Spinner } from "@collectam/ui";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { SignupProvider } from "./lib/signup";
 import Account from "./pages/Account";
+import Cleaned from "./pages/Cleaned";
 import CodeEntry from "./pages/CodeEntry";
 import Created from "./pages/Created";
 import Details from "./pages/Details";
 import Home from "./pages/Home";
+import Missions from "./pages/Missions";
 import PhoneEntry from "./pages/PhoneEntry";
 import ProfileChoice from "./pages/ProfileChoice";
+import Proof from "./pages/Proof";
 import Reports from "./pages/Reports";
 import ReportWizard from "./pages/ReportWizard";
 import Welcome from "./pages/Welcome";
@@ -62,6 +65,9 @@ export default function App() {
             <Route path="/profil" element={<Private><Account /></Private>} />
             <Route path="/signaler" element={<Private><ReportWizard /></Private>} />
             <Route path="/signalements" element={<Private><Reports /></Private>} />
+            <Route path="/signalements/:id" element={<Private><Cleaned /></Private>} />
+            <Route path="/missions" element={<Private><Missions /></Private>} />
+            <Route path="/missions/:id/preuve" element={<Private><Proof /></Private>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

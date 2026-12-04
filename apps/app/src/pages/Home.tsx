@@ -294,6 +294,7 @@ function HomeMap({ user }: { user: User }) {
       <BottomSheet open={menuOpen} onOpenChange={setMenuOpen} title={t("home.hello", { name: user.firstName ?? user.name })} description={user.quartier}>
         <div className="flex flex-col gap-12">
           <nav aria-label={t("home.menu")} className="flex flex-col gap-8">
+            {user.role === "collector" ? <Link to="/missions" className={row}>{t("home.missions")} <ChevronRight size={20} className="text-icon-secondary" aria-hidden="true" /></Link> : null}
             <Link to="/signalements" className={row}>{t("home.myReports")} <ChevronRight size={20} className="text-icon-secondary" aria-hidden="true" /></Link>
             <Link to="/profil" className={row}>{t("home.account")} <ChevronRight size={20} className="text-icon-secondary" aria-hidden="true" /></Link>
           </nav>

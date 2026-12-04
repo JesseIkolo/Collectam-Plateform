@@ -114,6 +114,14 @@ Pour créer un compte professionnel (le mot de passe est demandé au clavier, sa
 node server/scripts/createProAccount.js --phone "6 99 12 34 56" --name "Nom Prénom" --role admin
 ```
 
+Un collecteur ne reçoit des missions qu'une fois son dossier validé par l'équipe. En attendant l'écran de vérification des dossiers dans la console :
+
+```bash
+node server/scripts/verifyCollector.js --phone "6 99 12 34 56"
+```
+
+Ajouter `--revoke` pour retirer la validation.
+
 Autres commandes, à la racine : `npm run typecheck`, `npm test`, `npm run build`.
 
 | Variable (`apps/site/.env`) | Rôle |
@@ -171,7 +179,7 @@ Numéro et mot de passe, puis code par WhatsApp (flow 1, écrans C1, C2, C4 et C
 
 ### Signalements Instawaste
 
-Signalement d'un dépôt sauvage avec position et photos (flow 3, écrans S1 à S7), carte d'accueil de l'application (`/accueil`, écran S0), carte publique sur le site (`/instawaste`, écrans W1 à W3) et modération dans la console (`/signalements`, écran BO1).
+Signalement d'un dépôt sauvage avec position et photos (flow 3, écrans S1 à S7), carte d'accueil de l'application (`/accueil`, écran S0), missions de nettoyage des collecteurs (`/missions`, écrans S9 et S10), avant et après pour l'auteur (`/signalements/:id`, écran S8), carte publique sur le site (`/instawaste`, écrans W1 à W3) et modération dans la console (`/signalements`, écran BO1).
 
 Sur la carte d'accueil, chaque personne voit les dépôts vérifiés par l'équipe et ses propres signalements encore en vérification. Elle peut confirmer avoir vu un dépôt signalé par quelqu'un d'autre.
 
@@ -184,7 +192,12 @@ Sur la carte d'accueil, chaque personne voit les dépôts vérifiés par l'équi
 | `GET /api/reports/:id` | Un signalement. L'auteur et l'équipe lisent la fiche complète ; les autres comptes ne lisent que la fiche publique, et seulement après vérification. |
 | `GET /api/reports/map` | Carte publique, sans connexion : seulement les signalements vérifiés, sans photo ni auteur, avec les chiffres (signalés, nettoyés, quartiers). |
 | `GET /api/reports/map/:id` | Fiche publique d'un point : types, volume, statut, confirmations. Ni photo, ni auteur, ni texte libre. |
-| `GET /api/reports` et `PATCH /api/reports/:id/status` | Modération, réservée à l'équipe : file par statut avec sa taille et l'historique de l'auteur ; valider, rejeter avec un motif, marquer en doublon. |
+| `GET /api/reports` et `PATCH /api/reports/:id/status` | Modération, réservée à l'équipe : file par statut avec sa taille et l'historique de l'auteur ; valider, rejeter avec un motif, marquer en doublon. `?queue=preuves` donne les photos « après » à vérifier. Repasser un signalement à « validé » le rouvre : la mission et sa preuve sont effacées. |
+| `GET /api/reports/missions` | Collecteurs dont le dossier est validé : mes missions en cours, et les dépôts validés à nettoyer, du plus proche au plus loin si `lat` et `lng` sont donnés. Jamais les déchets dangereux, ni ses propres signalements. Avant d'accepter, seulement la fiche publique. |
+| `POST /api/reports/:id/accept`, `/decline`, `/release` | Accepter une mission (3 en cours au plus ; le repère et les photos d'origine sont alors lisibles), la refuser, ou l'abandonner. |
+| `POST /api/reports/:id/proof` | Photo « après », envoyée à 50 m au plus du dépôt. Le signalement reste « assigné » jusqu'à la vérification de l'équipe. |
+| `PATCH /api/reports/:id/proof` | Équipe : accepter la photo (le dépôt passe à « nettoyé ») ou la refuser avec un motif (le collecteur en reprend une). |
+| `POST /api/reports/:id/feedback` | L'auteur dit si le nettoyage est complet. Un « non » fait remonter le dépôt en tête de la file « Nettoyés » de l'équipe. |
 
 Les photos sont stockées dans `server/uploads` (ignoré par git). La cible de production est Cloudflare R2 : seul `server/services/storageService.js` est à compléter. Les fonds de carte viennent d'OpenStreetMap pour les essais ; en production, renseigner `VITE_MAP_TILES_URL` et `VITE_MAP_ATTRIBUTION`.
 

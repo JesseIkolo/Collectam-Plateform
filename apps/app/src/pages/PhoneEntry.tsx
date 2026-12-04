@@ -43,7 +43,7 @@ export default function PhoneEntry({ mode }: { mode: "signup" | "login" }) {
       } else if (err instanceof ApiError && err.status === 400) {
         setErrors({ phone: t("errors.phone") });
       } else {
-        setErrors({ form: t(`errors.${err instanceof ApiError && ["limit", "network"].includes(err.reason) ? err.reason : "generic"}`) });
+        setErrors({ form: t(`errors.${err instanceof ApiError && ["limit", "rate", "network"].includes(err.reason) ? err.reason : "generic"}`) });
       }
     } finally {
       setBusy(false);

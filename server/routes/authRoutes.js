@@ -4,6 +4,7 @@ const validateInput = require('../middlewares/validateInput');
 const Joi = require('joi');
 const authController = require('../controllers/authController');
 const authJWT = require('../middlewares/authJWT');
+const rateLimits = require('../middlewares/rateLimits');
 const phoneAuthController = require('../controllers/phoneAuthController');
 const webAuthController = require('../controllers/webAuthController');
 
@@ -59,29 +60,35 @@ const passwordUpdateSchema = Joi.object({
 }).or('identifier', 'username', 'phone');
 
 
+// Limites de débit propres à la connexion (voir middlewares/rateLimits.js) :
+//   sendCode    sur les routes qui font partir un code par WhatsApp ;
+//   checkSecret sur celles où l'on propose un code ou un mot de passe (seuls les échecs comptent).
+// Toute nouvelle route de ce genre doit porter l'une des deux.
+const { sendCode, checkSecret } = rateLimits;
+
 // Auth routes
-router.post('/register', validateInput(registerSchema), authController.register);
-router.post('/login', validateInput(loginSchema), authController.login);
-router.post('/verify-otp', validateInput(otpSchema), authController.verifyOTP);
+router.post('/register', sendCode, validateInput(registerSchema), authController.register);
+router.post('/login', checkSecret, validateInput(loginSchema), authController.login);
+router.post('/verify-otp', checkSecret, validateInput(otpSchema), authController.verifyOTP);
 router.post('/logout', authController.logout);
 router.get('/me', authJWT(), authController.me);
 
 // Téléphone, sans mot de passe (inscription et connexion mobile)
-router.post('/phone/request', phoneAuthController.requestCode);
-router.post('/phone/verify', phoneAuthController.verifyCode);
+router.post('/phone/request', sendCode, phoneAuthController.requestCode);
+router.post('/phone/verify', checkSecret, phoneAuthController.verifyCode);
 router.post('/phone/register', phoneAuthController.completeRegistration);
 router.post('/refresh', phoneAuthController.refresh);
 
 // Espaces professionnels (web) : mot de passe, puis code par WhatsApp
-router.post('/web/login', webAuthController.login);
-router.post('/web/resend', webAuthController.resend);
-router.post('/web/verify', webAuthController.verify);
-router.post('/web/password/request', webAuthController.requestPasswordReset);
-router.post('/web/password/reset', webAuthController.resetPassword);
+router.post('/web/login', checkSecret, webAuthController.login);
+router.post('/web/resend', sendCode, webAuthController.resend);
+router.post('/web/verify', checkSecret, webAuthController.verify);
+router.post('/web/password/request', sendCode, webAuthController.requestPasswordReset);
+router.post('/web/password/reset', checkSecret, webAuthController.resetPassword);
 
 // Password reset flow
-router.post('/request-password-reset', validateInput(passwordResetRequestSchema), authController.requestPasswordReset);
-router.post('/verify-reset-otp', validateInput(passwordResetOtpSchema), authController.verifyResetOtp);
-router.post('/update-password', validateInput(passwordUpdateSchema), authController.updatePassword);
+router.post('/request-password-reset', sendCode, validateInput(passwordResetRequestSchema), authController.requestPasswordReset);
+router.post('/verify-reset-otp', checkSecret, validateInput(passwordResetOtpSchema), authController.verifyResetOtp);
+router.post('/update-password', checkSecret, validateInput(passwordUpdateSchema), authController.updatePassword);
 
 module.exports = router; 

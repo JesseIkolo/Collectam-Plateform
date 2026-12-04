@@ -40,6 +40,22 @@ async function call<T>(path: string, { method = "GET", body, renew = false }: { 
   return data as T;
 }
 
+/** Lecture d'un fichier privé (pièce d'un dossier collecteur) : il ne se lit qu'avec la session. */
+async function callBlob(path: string, renew = true): Promise<Blob> {
+  let res: Response;
+  try {
+    res = await fetch(`${base}/api${path}`, { credentials: "include" });
+  } catch {
+    throw new ApiError(0, "network");
+  }
+  if (res.status === 401 && renew) {
+    await call("/auth/refresh", { method: "POST" });
+    return callBlob(path, false);
+  }
+  if (!res.ok) throw new ApiError(res.status, "generic");
+  return res.blob();
+}
+
 export type LoginResult =
   | { twoFactor: false; user: User }
   | { twoFactor: true; challengeToken: string; maskedPhone: string; resendIn: number };
@@ -86,6 +102,30 @@ export interface ReportList { reports: ModerationReport[]; counts: Record<Report
 export interface NearbyReport { id: string; quartier?: string; types: WasteType[]; status: ReportStatus; confirmations: number; createdAt: string; distance: number }
 export type Decision = { status: "valide" } | { status: "rejete"; reason: string } | { status: "doublon"; duplicateOf: string };
 
+/** Dossier collecteur tel que le voit l'équipe (flow 13, écran R2). Les photos se lisent une à une, avec la session. */
+export type DocumentKind = "idFront" | "idBack" | "portrait" | "vehicle";
+export type VehicleType = "pousse_pousse" | "tricycle" | "camion";
+/** Files de l'équipe : un brouillon n'a pas été envoyé, il n'y figure pas. */
+export type DossierStatus = "envoye" | "a_completer" | "valide" | "rejete";
+export interface CollectorDossier {
+  id: string;
+  status: DossierStatus;
+  /** `redo` : l'équipe a demandé de refaire cette photo. */
+  documents: Record<DocumentKind, { at: string; redo?: boolean } | null>;
+  vehicleType: VehicleType | null;
+  momo: { operator: "mtn" | "orange"; number: string; holder: string } | null;
+  submittedAt?: string;
+  reviewedAt?: string;
+  /** Message lu par le collecteur : la correction demandée, ou le motif du rejet. */
+  message?: string;
+  collector: { name: string; phone: string; phoneVerified: boolean; quartier?: string; createdAt: string } | null;
+}
+export type DossierDecision =
+  | { decision: "approve" }
+  | { decision: "request"; message: string; documents: DocumentKind[] }
+  | { decision: "reject"; message: string };
+export interface DossierList { dossiers: CollectorDossier[]; counts: Record<DossierStatus, number> }
+
 /** Rayon de recherche de l'original d'un doublon, en mètres. */
 export const DUPLICATE_SEARCH_M = 150;
 
@@ -100,6 +140,9 @@ export const api = {
   reports: (queue: Queue) => call<ReportList>(queue === "preuves" ? "/reports?queue=preuves" : `/reports?status=${queue}`, { renew: true }),
   reviewProof: (id: string, decision: ProofDecision) => call<{ report: { id: string; status: ReportStatus } }>(`/reports/${id}/proof`, { method: "PATCH", body: decision, renew: true }),
   review: (id: string, decision: Decision) => call<{ report: { id: string; status: ReportStatus } }>(`/reports/${id}/status`, { method: "PATCH", body: decision, renew: true }),
+  dossiers: (status: DossierStatus) => call<DossierList>(`/dossiers?status=${status}`, { renew: true }),
+  dossierDocument: (id: string, kind: DocumentKind) => callBlob(`/dossiers/${id}/documents/${kind}`),
+  reviewDossier: (id: string, decision: DossierDecision) => call<{ dossier: { id: string; status: DossierStatus } }>(`/dossiers/${id}`, { method: "PATCH", body: decision, renew: true }),
   nearbyReports: (lat: number, lng: number) => call<{ reports: NearbyReport[] }>(`/reports/nearby?lat=${lat}&lng=${lng}&radius=${DUPLICATE_SEARCH_M}`, { renew: true }),
 };
 

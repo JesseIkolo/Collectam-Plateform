@@ -70,7 +70,7 @@ export default function TwoFactor() {
         setChallenge(null);
         navigate("/connexion", { replace: true });
       } else {
-        setError(t(`errors.${err instanceof ApiError && ["limit", "network"].includes(err.reason) ? err.reason : "generic"}`));
+        setError(t(`errors.${err instanceof ApiError && ["limit", "rate", "network"].includes(err.reason) ? err.reason : "generic"}`));
       }
     }
   };

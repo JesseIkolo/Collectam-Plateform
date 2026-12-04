@@ -182,6 +182,30 @@ describe('Routes protégées (GET /api/auth/me)', () => {
         expect(res.status).toBe(401);
     });
 
+    it('refuse un jeton d’étape, même signé pour un compte qui existe (401)', async () => {
+        await registerAndLogin();
+        const user = await User.findOne({ email: validUser.email });
+        const id = String(user._id);
+        const stepTokens = [
+            { id, purpose: '2fa', remember: true },
+            { id, phone: user.phone, purpose: 'register' },
+            { id, role: 'admin', purpose: 'autre-etape' },
+        ].map((payload) => jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: 600 }));
+        for (const token of stepTokens) {
+            const bearer = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
+            expect(bearer.status).toBe(401);
+            const cookie = await request(app).get('/api/auth/me').set('Cookie', [`token=${token}`]);
+            expect(cookie.status).toBe(401);
+        }
+    });
+
+    it('refuse un jeton signé qui ne désigne aucun compte (401)', async () => {
+        await registerAndLogin();
+        const anonymous = jwt.sign({ role: 'admin' }, process.env.JWT_SECRET, { expiresIn: 600 });
+        const res = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${anonymous}`);
+        expect(res.status).toBe(401);
+    });
+
     it('refuse un jeton valide dont l’utilisateur n’existe plus (401)', async () => {
         const ghost = authService.generateToken({ _id: new mongoose.Types.ObjectId(), role: 'user' });
         const res = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${ghost}`);

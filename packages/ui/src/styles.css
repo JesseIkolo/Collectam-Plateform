@@ -1,0 +1,39 @@
+/* Styles de base partagés par les applications Collectam.
+   À importer après @collectam/tokens/tokens.css et les directives Tailwind. */
+html {
+  font-family: var(--font-sans);
+  color: var(--color-text-primary);
+  background: var(--color-bg-canvas);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Voile de survol et d'appui (variables state/hover et state/pressed). */
+.ct-state:hover:not(:disabled):not([aria-disabled="true"]) {
+  background-image: linear-gradient(var(--state-hover), var(--state-hover));
+}
+.ct-state:active:not(:disabled):not([aria-disabled="true"]) {
+  background-image: linear-gradient(var(--state-pressed), var(--state-pressed));
+}
+
+/* Anneau de focus : 2 px border/focus, décalé de 2 px. */
+.ct-focus:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+@keyframes ct-spin { to { transform: rotate(360deg); } }
+@keyframes ct-pulse { 50% { opacity: 0.5; } }
+@keyframes ct-fade-in { from { opacity: 0; } }
+@keyframes ct-rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes ct-sheet-up { from { transform: translateY(100%); } }
+
+.ct-spin { animation: ct-spin 0.8s linear infinite; }
+.ct-pulse { animation: ct-pulse calc(var(--duration-slow) * 3) ease-in-out infinite; }
+.ct-fade-in { animation: ct-fade-in var(--duration-fast) ease-out; }
+.ct-rise { animation: ct-rise var(--duration-base) ease-out; }
+.ct-sheet-up { animation: ct-sheet-up var(--duration-base) cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ct-spin, .ct-pulse, .ct-fade-in, .ct-rise, .ct-sheet-up { animation: none; }
+}

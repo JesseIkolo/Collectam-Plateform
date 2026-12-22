@@ -1,0 +1,16 @@
+{
+  "name": "@collectam/tokens",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Jetons de design Collectam, exportés des variables Figma.",
+  "files": ["src", "tokens.css", "tailwind-preset.cjs"],
+  "exports": {
+    "./tokens.css": "./tokens.css",
+    "./tokens.json": "./src/tokens.json",
+    "./tailwind-preset": "./tailwind-preset.cjs"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs --check"
+  }
+}

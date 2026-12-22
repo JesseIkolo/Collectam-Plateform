@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "Collectam — Pont WhatsApp",
+  "version": "0.1.0",
+  "description": "Relève les messages en attente (codes, confirmations) et les envoie via WhatsApp Web, à la main ou automatiquement. Réservé à l'équipe Collectam.",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Messages Collectam"
+  },
+  "permissions": [
+    "storage",
+    "alarms",
+    "notifications",
+    "tabs"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "128": "icon128.png"
+  }
+}

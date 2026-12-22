@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        font-family: "IBM Plex Sans", system-ui, sans-serif;
+        width: 360px;
+        margin: 0;
+        padding: 12px;
+        color: #161616;
+      }
+      h1 {
+        font-size: 14px;
+        margin: 0 0 8px;
+      }
+      .otp {
+        border: 1px solid #e0e0e0;
+        border-radius: 6px;
+        padding: 8px;
+        margin-bottom: 8px;
+      }
+      .otp .phone {
+        font-weight: 600;
+      }
+      .otp .msg {
+        color: #525252;
+        font-size: 12px;
+        white-space: pre-wrap;
+        margin: 4px 0;
+      }
+      button {
+        background: #007d79;
+        color: #fff;
+        border: none;
+        border-radius: 4px;
+        padding: 8px 12px;
+        cursor: pointer;
+        font-size: 13px;
+      }
+      button.secondary {
+        background: #393939;
+      }
+      .settings {
+        margin-top: 12px;
+        border-top: 1px solid #e0e0e0;
+        padding-top: 8px;
+      }
+      .settings input,
+      .settings select {
+        width: 100%;
+        box-sizing: border-box;
+        margin: 2px 0 6px;
+        padding: 6px;
+      }
+      .hint {
+        color: #525252;
+        font-size: 11px;
+        margin: 2px 0 8px;
+      }
+      .empty {
+        color: #525252;
+        font-size: 13px;
+      }
+      #status {
+        color: #da1e28;
+        font-size: 12px;
+        min-height: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Messages en attente</h1>
+    <div id="status"></div>
+    <div id="list"><p class="empty">Chargement…</p></div>
+
+    <details class="settings">
+      <summary>Réglages</summary>
+      <label>URL de l'API</label>
+      <input id="apiUrl" placeholder="https://api.collectam.example/api" />
+      <label>Jeton de pont (BRIDGE_TOKEN)</label>
+      <input id="token" type="password" />
+      <label>Mode d'envoi</label>
+      <select id="mode">
+        <option value="notify">Notification seulement (manuel)</option>
+        <option value="open">
+          Ouverture auto de l'onglet (Entrée à presser)
+        </option>
+        <option value="auto">Envoi automatique — sans clic</option>
+      </select>
+      <p class="hint">
+        Envoi automatique : utilisez un numéro WhatsApp DÉDIÉ (risque de
+        bannissement CGU) et restez connecté à web.whatsapp.com.
+      </p>
+      <button id="save" class="secondary">Enregistrer</button>
+    </details>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

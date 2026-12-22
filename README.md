@@ -80,11 +80,12 @@ Toutes les limites portent sur 15 minutes. Elles sont définies dans `server/mid
 | Limite | Seuil | Compté par | Routes |
 |---|---|---|---|
 | Garde-fou général | 600 requêtes par compte connecté, 1 200 par adresse sans connexion | compte, sinon adresse | toute l'API |
-| Envoi de code | 30 demandes | adresse | `/api/auth/phone/request`, `/web/resend`, `/web/password/request`, `/register`, `/request-password-reset` |
-| Code ou mot de passe | 30 essais ratés (les réussites ne comptent pas) | adresse | `/api/auth/phone/verify`, `/web/login`, `/web/verify`, `/web/password/reset`, `/login`, `/verify-otp`, `/verify-reset-otp`, `/update-password` |
+| Envoi de code | 5 demandes par numéro (ou par défi pour `/web/resend`), et 300 par adresse | numéro, plus plafond par adresse | `/api/auth/phone/request`, `/web/resend`, `/web/password/request`, `/register`, `/request-password-reset` |
+| Code ou mot de passe | 10 essais ratés par numéro, identifiant ou défi, et 300 par adresse (les réussites ne comptent pas) | numéro, plus plafond par adresse | `/api/auth/phone/verify`, `/web/login`, `/web/verify`, `/web/password/reset`, `/login`, `/verify-otp`, `/verify-reset-otp`, `/update-password` |
 | Envoi de photos | 40 envois | compte | `POST /api/reports`, `POST /api/reports/:id/proof`, `POST /api/dossiers/mine/documents/:kind` |
 | Inscription à la waitlist | 10 par heure | adresse | `POST /api/waiting-list` |
 
+- Envoi de code et essais comptent surtout par numéro visé : derrière un NAT d'opérateur, un abonné qui abuse ne bloque pas ses voisins. Le plafond par adresse, bien plus haut, arrête un robot qui change de numéro à chaque essai. Revers : quelqu'un peut épuiser les 10 essais d'un numéro et en bloquer la connexion pendant 15 minutes.
 - Le garde-fou compte par compte parce que beaucoup d'abonnés mobiles sortent par la même adresse (NAT des opérateurs) : une limite basse par adresse bloquerait des personnes qui n'ont rien fait.
 - Les limites par numéro restent en place en plus : 3 codes par heure et 3 essais par code (connexion par téléphone), blocage après 5 mots de passe faux (connexion web).
 - Une requête refusée reçoit un `429` avec `{ message, reason: "rate", retryAfter }` et l'en-tête `Retry-After`, en secondes. Les refus apparaissent dans `server/logs/access.log` : c'est là qu'on voit si un seuil est trop bas.

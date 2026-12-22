@@ -96,25 +96,54 @@ describe('garde-fou général', () => {
 });
 
 describe('routes sensibles', () => {
-    test('envoi de code : toutes les demandes comptent', async () => {
+    test('envoi de code : toutes les demandes comptent, par numéro', async () => {
         const server = mini({ sendCode: 2 });
-        expect(await times(3, () => request(server).post('/code'))).toEqual([200, 200, 429]);
-        const res = await request(server).post('/code');
+        const ask = (phone) => request(server).post('/code').send({ phone });
+        expect(await times(3, () => ask('699123456'))).toEqual([200, 200, 429]);
+        // Le même numéro écrit autrement compte avec lui.
+        const res = await ask('+237 6 99 12 34 56');
+        expect(res.status).toBe(429);
         expect(res.body).toMatchObject({ reason: 'rate' });
-        expect(res.body.message).toMatch(/codes demandés/);
+        expect(res.body.message).toMatch(/codes demandés pour ce numéro/);
+        // Un autre numéro, depuis la même adresse, passe.
+        expect((await ask('677000001')).status).toBe(200);
         // Le reste de l'API répond toujours.
         expect((await request(server).get('/ok')).status).toBe(200);
     });
 
+    test('envoi de code : une adresse partagée par beaucoup d’abonnés n’est pas bloquée', async () => {
+        const server = mini({ sendCode: 2, sendCodeByAddress: 50 });
+        // Trente personnes derrière le même NAT, deux demandes chacune.
+        const statuses = await times(60, (i) => request(server).post('/code').send({ phone: `6770000${String(Math.floor(i / 2)).padStart(2, '0')}` }));
+        expect(statuses.slice(0, 50)).not.toContain(429);
+        // Au-delà du plafond large, l'adresse attend : un robot qui change de numéro à chaque fois s'arrête là.
+        expect(statuses.slice(50)).toEqual(Array(10).fill(429));
+        const res = await request(server).post('/code').send({ phone: '690000000' });
+        expect(res.body.message).toMatch(/depuis cette connexion/);
+    });
+
     test('code ou mot de passe : seuls les échecs comptent', async () => {
         const server = mini({ checkSecret: 2 });
-        const attempt = (good) => request(server).post('/secret').send({ good });
+        const attempt = (good) => request(server).post('/secret').send({ good, phone: '699123456' });
         expect(await times(5, () => attempt(true))).toEqual([200, 200, 200, 200, 200]);
         expect(await times(2, () => attempt(false))).toEqual([401, 401]);
         // Limite atteinte : même le bon secret attend la fin de la fenêtre.
         const res = await attempt(true);
         expect(res.status).toBe(429);
-        expect(res.body.message).toMatch(/essais/);
+        expect(res.body.message).toMatch(/essais pour ce compte/);
+        // Un jeton de défi compte pour lui-même, haché.
+        const challenge = (token) => request(server).post('/secret').send({ challengeToken: token });
+        expect(await times(3, () => challenge('jeton-a'))).toEqual([401, 401, 429]);
+        expect((await challenge('jeton-b')).status).toBe(401);
+    });
+
+    test('cible lue dans la requête', () => {
+        const { targetOf } = rateLimits;
+        expect(targetOf({ body: { phone: '6 99 12 34 56' } })).toBe(targetOf({ body: { phone: '+237699123456' } }));
+        expect(targetOf({ body: { identifier: 'Aline@Example.com' } })).toBe('identifiant:aline@example.com');
+        expect(targetOf({ body: { challengeToken: 'secret-jeton' } })).not.toContain('secret-jeton');
+        expect(targetOf({ body: {} })).toBeNull();
+        expect(targetOf({ body: { phone: 42 } })).toBeNull();
     });
 
     test('envoi de photos : compte par compte', async () => {
@@ -218,22 +247,29 @@ describe('branchement dans l’API', () => {
 
         test('les routes qui envoient un code portent la limite « codes »', async () => {
             const ip = visitor();
-            const routes = ['/register', '/phone/request', '/web/resend', '/web/password/request', '/request-password-reset'];
+            const phone = '699000101';
+            const routes = ['/register', '/phone/request', '/web/password/request', '/request-password-reset'];
             for (const route of routes) {
-                const res = await post(`/api/auth${route}`, ip).send({});
+                const res = await post(`/api/auth${route}`, ip).send({ phone });
                 expect([route, res.status]).not.toEqual([route, 429]);
                 expect([route, limitOf(res)]).toEqual([route, LIMITS.sendCode]);
             }
-            // Toutes partagent le même compteur : il reste la limite moins les cinq demandes.
-            const last = await post('/api/auth/phone/request', ip).send({});
-            expect(Number(last.headers['ratelimit-remaining'])).toBe(LIMITS.sendCode - routes.length - 1);
+            const resend = await post('/api/auth/web/resend', ip).send({ challengeToken: 'jeton-inconnu' });
+            expect(limitOf(resend)).toBe(LIMITS.sendCode);
+            // Les routes partagent le compteur du numéro : il reste la limite moins les cinq demandes.
+            const last = await post('/api/auth/phone/request', ip).send({ phone });
+            expect(last.status).toBe(429);
+            expect(Number(last.headers['ratelimit-remaining'])).toBe(0);
+            // Sans numéro lisible, seul le plafond par adresse s'applique.
+            expect(limitOf(await post('/api/auth/phone/request', ip).send({}))).toBe(LIMITS.sendCodeByAddress);
         });
 
         test('les routes où l’on propose un secret portent la limite « essais »', async () => {
             const ip = visitor();
             const routes = ['/login', '/verify-otp', '/phone/verify', '/web/login', '/web/verify', '/web/password/reset', '/verify-reset-otp', '/update-password'];
             for (const route of routes) {
-                const res = await post(`/api/auth${route}`, ip).send({});
+                const body = ['/web/verify'].includes(route) ? { challengeToken: 'jeton-inconnu', code: '000000' } : { phone: '699000102' };
+                const res = await post(`/api/auth${route}`, ip).send(body);
                 expect([route, res.status >= 400 && res.status !== 429]).toEqual([route, true]);
                 expect([route, limitOf(res)]).toEqual([route, LIMITS.checkSecret]);
             }
@@ -247,16 +283,19 @@ describe('branchement dans l’API', () => {
             }
         });
 
-        test('trop d’essais ratés : la route se ferme pour cette adresse, pas pour les autres', async () => {
+        test('trop d’essais ratés : la route se ferme pour ce numéro, pas pour les voisins de la même adresse', async () => {
             const ip = visitor();
-            const attempt = (from) => post('/api/auth/phone/verify', from).send({ phone: '6 99 12 34 56', code: '000000' });
+            const attempt = (from, phone = '6 99 12 34 56') => post('/api/auth/phone/verify', from).send({ phone, code: '000000' });
             const statuses = await times(LIMITS.checkSecret, () => attempt(ip));
             expect(statuses).not.toContain(429);
             const refused = await attempt(ip);
             expect(refused.status).toBe(429);
             expect(refused.body).toMatchObject({ reason: 'rate' });
             expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
-            expect((await attempt(visitor())).status).not.toBe(429);
+            // Changer d'adresse ne rouvre pas le numéro visé.
+            expect((await attempt(visitor())).status).toBe(429);
+            // Un autre abonné derrière la même adresse n'est pas touché.
+            expect((await attempt(ip, '677 00 00 01')).status).not.toBe(429);
             // Le reste de l'API reste ouvert à l'adresse bloquée.
             expect((await request(app).get('/api/health').set('X-Forwarded-For', ip)).status).toBe(200);
         });

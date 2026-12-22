@@ -42,7 +42,7 @@ export default function Login() {
     } catch (err) {
       const reason = err instanceof ApiError ? err.reason : "generic";
       if (reason === "locked") setErrors({ form: t("errors.accountLocked", { minutes: Math.ceil((Number((err as ApiError).data.retryAfter) || 900) / 60) }) });
-      else setErrors({ form: t(`errors.${["credentials", "suspended", "limit", "network"].includes(reason) ? reason : "generic"}`) });
+      else setErrors({ form: t(`errors.${["credentials", "suspended", "limit", "rate", "network"].includes(reason) ? reason : "generic"}`) });
       setPassword("");
     } finally {
       setBusy(false);

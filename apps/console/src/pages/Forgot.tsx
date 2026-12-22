@@ -24,7 +24,7 @@ export default function Forgot() {
       const sent = await api.requestReset(toE164(phone), i18n.language);
       navigate("/nouveau-mot-de-passe", { state: { phone: toE164(phone), maskedPhone: sent.maskedPhone } });
     } catch (err) {
-      setErrors({ form: t(`errors.${err instanceof ApiError && err.reason === "network" ? "network" : "generic"}`) });
+      setErrors({ form: t(`errors.${err instanceof ApiError && ["rate", "network"].includes(err.reason) ? err.reason : "generic"}`) });
     } finally {
       setBusy(false);
     }

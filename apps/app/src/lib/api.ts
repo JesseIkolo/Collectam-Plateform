@@ -30,7 +30,7 @@ export class ApiError extends Error {
 }
 
 interface CallOptions {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PATCH";
   body?: unknown;
   /** Tente un renouvellement de session sur un 401, puis rejoue l'appel une fois. */
   renew?: boolean;
@@ -72,6 +72,22 @@ async function callForm<T>(path: string, form: () => FormData, renew = true): Pr
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, typeof data.reason === "string" ? data.reason : res.status === 429 ? "limit" : "generic", data);
   return data as T;
+}
+
+/** Lecture d'un fichier privé (pièce du dossier collecteur) : il ne se lit qu'avec la session. */
+async function callBlob(path: string, renew = true): Promise<Blob> {
+  let res: Response;
+  try {
+    res = await fetch(`${base}/api${path}`, { credentials: "include" });
+  } catch {
+    throw new ApiError(0, "network");
+  }
+  if (res.status === 401 && renew) {
+    await call("/auth/refresh", { method: "POST" });
+    return callBlob(path, false);
+  }
+  if (!res.ok) throw new ApiError(res.status, "generic");
+  return res.blob();
 }
 
 export type WasteType = "menagers" | "plastiques" | "encombrants" | "gravats" | "vegetaux" | "electroniques" | "dangereux";
@@ -125,6 +141,25 @@ export interface Mission extends MissionCard {
 
 /** Distance maximale entre le collecteur et le dépôt pour envoyer la preuve, en mètres. */
 export const PROOF_RADIUS_M = 50;
+
+/** Dossier collecteur (écrans A7 et A8) : quatre photos, le véhicule et le compte Mobile Money. */
+export type DocumentKind = "idFront" | "idBack" | "portrait" | "vehicle";
+export type VehicleType = "pousse_pousse" | "tricycle" | "camion";
+export type MomoOperator = "mtn" | "orange";
+export type DossierStatus = "brouillon" | "envoye" | "a_completer" | "valide" | "rejete";
+export interface Momo { operator: MomoOperator; number: string; holder: string }
+export interface Dossier {
+  status: DossierStatus;
+  /** `redo` : l'équipe demande de refaire cette photo. */
+  documents: Record<DocumentKind, { at: string; redo?: boolean } | null>;
+  vehicleType: VehicleType | null;
+  momo: Momo | null;
+  /** Ce qu'il manque avant de pouvoir envoyer le dossier. */
+  missing: (DocumentKind | "vehicleType" | "momo")[];
+  submittedAt?: string;
+  /** Message de l'équipe : la correction demandée, ou le motif du rejet. */
+  message?: string;
+}
 
 export interface NearbyReport { id: string; types: WasteType[]; confirmations: number; createdAt: string; distance: number; mine: boolean }
 
@@ -183,6 +218,16 @@ export const api = {
       form.append("photo", photo, "apres.jpg");
       return form;
     }),
+  dossier: () => call<{ dossier: Dossier }>("/dossiers/mine", { renew: true }),
+  dossierUpdate: (changes: { vehicleType?: VehicleType; momo?: Momo }) => call<{ dossier: Dossier }>("/dossiers/mine", { method: "PATCH", body: changes, renew: true }),
+  dossierSubmit: () => call<{ dossier: Dossier }>("/dossiers/mine/submit", { method: "POST", renew: true }),
+  dossierUpload: (kind: DocumentKind, photo: Blob) =>
+    callForm<{ dossier: Dossier }>(`/dossiers/mine/documents/${kind}`, () => {
+      const form = new FormData();
+      form.append("photo", photo, `${kind}.jpg`);
+      return form;
+    }),
+  dossierDocument: (kind: DocumentKind) => callBlob(`/dossiers/mine/documents/${kind}`),
   createReport: (draft: ReportDraft, photos: Blob[]) =>
     callForm<{ report: Report }>("/reports", () => {
       const form = new FormData();

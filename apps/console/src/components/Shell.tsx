@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { CircleAlert, LayoutDashboard, LogOut } from "lucide-react";
+import { CircleAlert, IdCard, LayoutDashboard, LogOut } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { NavLink, useNavigate } from "react-router-dom";
 import { Avatar, cn, Logo } from "@collectam/ui";
@@ -24,7 +24,7 @@ export function Shell({ user, children }: { user: User; children: ReactNode }) {
   // Seules les rubriques qui existent sont listées ; les suivantes arrivent par sprint.
   const items = [
     { to: "/", label: t("shell.dashboard"), icon: LayoutDashboard },
-    ...(isStaff(user) ? [{ to: "/signalements", label: t("shell.reports"), icon: CircleAlert }] : []),
+    ...(isStaff(user) ? [{ to: "/signalements", label: t("shell.reports"), icon: CircleAlert }, { to: "/collecteurs", label: t("shell.dossiers"), icon: IdCard }] : []),
   ];
 
   const out = async () => {

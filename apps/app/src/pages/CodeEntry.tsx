@@ -91,7 +91,7 @@ export default function CodeEntry({ mode }: { mode: "signup" | "login" }) {
         setNow(Date.now());
         setError(t("errors.cooldown", { seconds }));
       } else {
-        setError(t(`errors.${err instanceof ApiError && ["limit", "network"].includes(err.reason) ? err.reason : "generic"}`));
+        setError(t(`errors.${err instanceof ApiError && ["limit", "rate", "network"].includes(err.reason) ? err.reason : "generic"}`));
       }
     }
   };

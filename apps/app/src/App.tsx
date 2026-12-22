@@ -9,6 +9,7 @@ import Cleaned from "./pages/Cleaned";
 import CodeEntry from "./pages/CodeEntry";
 import Created from "./pages/Created";
 import Details from "./pages/Details";
+import Dossier from "./pages/Dossier";
 import Home from "./pages/Home";
 import Missions from "./pages/Missions";
 import PhoneEntry from "./pages/PhoneEntry";
@@ -66,6 +67,7 @@ export default function App() {
             <Route path="/signaler" element={<Private><ReportWizard /></Private>} />
             <Route path="/signalements" element={<Private><Reports /></Private>} />
             <Route path="/signalements/:id" element={<Private><Cleaned /></Private>} />
+            <Route path="/dossier" element={<Private><Dossier /></Private>} />
             <Route path="/missions" element={<Private><Missions /></Private>} />
             <Route path="/missions/:id/preuve" element={<Private><Proof /></Private>} />
             <Route path="*" element={<NotFound />} />

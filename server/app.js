@@ -5,12 +5,15 @@ const morgan = require('morgan');
 const path = require('path');
 const helmet = require('helmet');
 const cors = require('cors');
-const rateLimit = require('express-rate-limit');
 const fs = require('fs');
 const cookieParser = require('cookie-parser');
 const config = require('./config/env');
+const rateLimits = require('./middlewares/rateLimits');
 
 const app = express();
+
+// Derrière un proxy inverse, l'adresse du visiteur vient de X-Forwarded-For : voir TRUST_PROXY dans config/env.js.
+app.set('trust proxy', config.trustProxy);
 
 // CORS (doit être AVANT helmet, rate limiter, etc.)
 app.use(cors({
@@ -36,14 +39,6 @@ app.use(helmet());
 app.use('/uploads', express.static(config.uploadDir, { index: false, dotfiles: 'deny', setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff') }));
 
 if (!config.isTest) {
-    // Rate limiting (100 requêtes / 15 min / IP)
-    app.use(rateLimit({
-        windowMs: 15 * 60 * 1000,
-        max: 100,
-        standardHeaders: true,
-        legacyHeaders: false,
-    }));
-
     // Logs HTTP (fichier + console). Le dossier logs/ est ignoré par git : on le crée au besoin.
     const logsDir = path.join(__dirname, 'logs');
     fs.mkdirSync(logsDir, { recursive: true });
@@ -51,6 +46,10 @@ if (!config.isTest) {
     app.use(morgan('combined', { stream: logStream }));
     app.use(morgan('dev'));
 }
+
+// Garde-fou de débit (voir middlewares/rateLimits.js). Placé après les logs : les refus 429 y apparaissent,
+// c'est ce qui permet de régler les seuils. Les routes sensibles ont en plus leur propre limite.
+app.use(rateLimits.api);
 
 // Routes de l'API
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));

@@ -147,3 +147,4 @@ storybook-static
 
 # Photos envoyées en développement
 server/uploads
+server/private

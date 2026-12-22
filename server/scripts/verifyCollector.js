@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Valide (ou retire) le dossier d'un collecteur : sans validation, il ne reçoit aucune mission.
-// En attendant l'écran de vérification des dossiers dans la console.
+// Dépannage : ouvre (ou ferme) les missions d'un collecteur sans passer par son dossier.
+// La voie normale est la vérification du dossier dans la console (rubrique « Dossiers collecteur »).
 //
 //   node scripts/verifyCollector.js --phone "6 99 12 34 56"
 //   node scripts/verifyCollector.js --phone "6 99 12 34 56" --revoke

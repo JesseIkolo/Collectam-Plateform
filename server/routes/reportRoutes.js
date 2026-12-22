@@ -1,6 +1,7 @@
 const express = require('express');
 const multer = require('multer');
 const authJWT = require('../middlewares/authJWT');
+const rateLimits = require('../middlewares/rateLimits');
 const reportController = require('../controllers/reportController');
 
 const router = express.Router();
@@ -13,9 +14,10 @@ const receive = (handler, tooMany) => (req, res, next) => handler(req, res, (err
     const message = tooBig ? 'Une photo dépasse 2 Mo.' : tooMany;
     return res.status(tooBig ? 413 : 400).json({ message, errors: { photos: message } });
 });
-const photos = receive(upload.array('photos', 3), 'Trois photos au maximum.');
+// La limite d'envois passe avant la lecture des fichiers : une requête refusée ne charge rien en mémoire.
+const photos = [rateLimits.upload, receive(upload.array('photos', 3), 'Trois photos au maximum.')];
 // Preuve de nettoyage : une seule photo.
-const proofPhoto = receive(upload.single('photo'), 'Une seule photo.');
+const proofPhoto = [rateLimits.upload, receive(upload.single('photo'), 'Une seule photo.')];
 const collector = [authJWT('collector'), reportController.verifiedCollector];
 const staff = authJWT(['manager', 'admin']);
 

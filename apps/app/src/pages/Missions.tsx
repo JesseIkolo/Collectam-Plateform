@@ -95,7 +95,7 @@ function MissionList({ verified }: { verified: boolean }) {
     return (
       <Screen back="/accueil">
         <ScreenTitle title={t("missions.title")} />
-        <EmptyState title={t("missions.unverifiedTitle")} text={t("missions.unverifiedText")} />
+        <EmptyState title={t("missions.unverifiedTitle")} text={t("missions.unverifiedText")} action={<Link to="/dossier" className={cta}>{t("missions.unverifiedCta")}</Link>} />
       </Screen>
     );
   }

@@ -5,7 +5,7 @@ const mongoose = require('mongoose');
 const messageOutboxSchema = new mongoose.Schema({
     phone: { type: String, required: true, match: /^\+\d{8,15}$/ },
     message: { type: String, required: true, maxlength: 1000 },
-    kind: { type: String, enum: ['otp', 'waitlist'], required: true },
+    kind: { type: String, enum: ['otp', 'waitlist', 'dossier'], required: true },
     status: { type: String, enum: ['pending', 'sent'], default: 'pending', index: true },
     sentAt: Date,
     // MongoDB supprime l'entrée à cette date (index TTL) : un code périmé ne reste pas en base.

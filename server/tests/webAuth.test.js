@@ -55,6 +55,22 @@ describe('POST /api/auth/web/login', () => {
         expect(await lastCode()).toMatch(/^\d{6}$/);
     });
 
+    it('le jeton de seconde étape n’ouvre aucune route protégée', async () => {
+        await createPro();
+        const { challengeToken } = (await login()).body;
+        for (const path of ['/api/auth/me', '/api/dossiers']) {
+            const bearer = await request(app).get(path).set('Authorization', `Bearer ${challengeToken}`);
+            expect(bearer.status).toBe(401);
+            const cookie = await request(app).get(path).set('Cookie', [`token=${challengeToken}`]);
+            expect(cookie.status).toBe(401);
+        }
+        // Il sert toujours à ce pour quoi il est émis : terminer la connexion avec le code.
+        const verified = await request(app).post('/api/auth/web/verify').send({ challengeToken, code: await lastCode() });
+        expect(verified.status).toBe(200);
+        const me = await request(app).get('/api/auth/me').set('Cookie', cookieOf(verified, 'token'));
+        expect(me.status).toBe(200);
+    });
+
     it('répond de la même façon pour un mauvais mot de passe, un numéro inconnu et un compte sans mot de passe', async () => {
         await createPro();
         await User.create({ name: 'Clarisse Ngo', phone: '+237677000001', profile: 'menage' });

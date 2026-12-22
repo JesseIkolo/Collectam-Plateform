@@ -18,6 +18,8 @@ router.use('/waiting-list', require('./waitingUserRoutes'));
 
 // Signalements Instawaste
 router.use('/reports', require('./reportRoutes'));
+// Dossiers collecteur (pièces, véhicule, Mobile Money) et leur vérification
+router.use('/dossiers', require('./dossierRoutes'));
 // Pont WhatsApp (file des messages à envoyer, lue par l'extension du staff)
 router.use('/bridge', require('./bridgeRoutes'));
 

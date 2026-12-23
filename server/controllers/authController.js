@@ -10,6 +10,7 @@ const COOKIE_OPTIONS = {
     sameSite: 'strict',
 };
 
+// Changer cet ordre ? Changer aussi by.login (middlewares/rateLimits.js), sinon la limite d'essais se contourne.
 const findUserByIdentifier = ({ identifier, username, phone }) => {
     if (identifier) {
         return User.findOne({

@@ -10,7 +10,7 @@ const rateLimits = require('../middlewares/rateLimits');
 const authService = require('../services/authService');
 const User = require('../models/User');
 
-const { LIMITS, clientKey } = rateLimits;
+const { LIMITS, by, clientKey } = rateLimits;
 const tokenFor = (id = new mongoose.Types.ObjectId()) => authService.generateToken({ _id: id, role: 'user' });
 const bearer = (token) => ({ Authorization: `Bearer ${token}` });
 const limitOf = (res) => Number(res.headers['ratelimit-limit']);
@@ -23,8 +23,10 @@ const mini = (limits, { trustProxy = false } = {}) => {
     server.use(express.json());
     server.use(limiters.api);
     server.get('/ok', (req, res) => res.json({ ok: true }));
-    server.post('/code', limiters.sendCode, (req, res) => res.json({ sent: true }));
-    server.post('/secret', limiters.checkSecret, (req, res) => res.status(req.body.good ? 200 : 401).json({}));
+    server.post('/code', limiters.sendCode(by.phone), (req, res) => res.json({ sent: true }));
+    const verdict = (req, res) => res.status(req.body.good ? 200 : 401).json({});
+    server.post('/secret', limiters.checkSecret(by.phone), verdict);
+    server.post('/challenge', limiters.checkSecret(by.challenge), verdict);
     const signedIn = (req, res, next) => { req.user = { _id: req.headers['x-account'] }; next(); };
     server.post('/photo', signedIn, limiters.upload, (req, res) => res.status(201).json({}));
     return server;
@@ -132,18 +134,29 @@ describe('routes sensibles', () => {
         expect(res.status).toBe(429);
         expect(res.body.message).toMatch(/essais pour ce compte/);
         // Un jeton de défi compte pour lui-même, haché.
-        const challenge = (token) => request(server).post('/secret').send({ challengeToken: token });
+        const challenge = (token) => request(server).post('/challenge').send({ challengeToken: token });
         expect(await times(3, () => challenge('jeton-a'))).toEqual([401, 401, 429]);
         expect((await challenge('jeton-b')).status).toBe(401);
     });
 
-    test('cible lue dans la requête', () => {
-        const { targetOf } = rateLimits;
-        expect(targetOf({ body: { phone: '6 99 12 34 56' } })).toBe(targetOf({ body: { phone: '+237699123456' } }));
-        expect(targetOf({ body: { identifier: 'Aline@Example.com' } })).toBe('identifiant:aline@example.com');
-        expect(targetOf({ body: { challengeToken: 'secret-jeton' } })).not.toContain('secret-jeton');
-        expect(targetOf({ body: {} })).toBeNull();
-        expect(targetOf({ body: { phone: 42 } })).toBeNull();
+    test('cible : le champ que la route utilise, et lui seul', () => {
+        expect(by.phone({ phone: '6 99 12 34 56', identifier: 'leurre' })).toBe(by.phone({ phone: '+237699123456' }));
+        expect(by.phone({ identifier: 'aline' })).toBeNull();
+        expect(by.phone({ phone: 42 })).toBeNull();
+        expect(by.challenge({ challengeToken: 'secret-jeton', phone: '699123456' })).toBe(by.challenge({ challengeToken: 'secret-jeton' }));
+        expect(by.challenge({ challengeToken: 'secret-jeton' })).not.toContain('secret-jeton');
+        expect(by.challenge({ phone: '699123456' })).toBeNull();
+        // Même ordre que la recherche de compte : identifier, puis username, puis phone.
+        expect(by.login({ identifier: 'Aline@Example.com', username: 'x', phone: '699123456' })).toBe('identifiant:aline@example.com');
+        expect(by.login({ username: 'aline', phone: '699123456' })).toBe('identifiant:aline');
+        expect(by.login({ identifier: '699123456' })).toBe(by.phone({ phone: '+237 6 99 12 34 56' }));
+        expect(by.login({})).toBeNull();
+    });
+
+    test('une route sans cible déclarée est refusée au démarrage', () => {
+        const limiters = rateLimits.create();
+        expect(() => limiters.checkSecret()).toThrow(/ce que la route vise/);
+        expect(() => limiters.sendCode({}, {}, () => {})).toThrow(/ce que la route vise/);
     });
 
     test('envoi de photos : compte par compte', async () => {
@@ -298,6 +311,76 @@ describe('branchement dans l’API', () => {
             expect((await attempt(ip, '677 00 00 01')).status).not.toBe(429);
             // Le reste de l'API reste ouvert à l'adresse bloquée.
             expect((await request(app).get('/api/health').set('X-Forwarded-For', ip)).status).toBe(200);
+        });
+
+        // Une requête peut porter des champs que la route n'utilise pas. S'ils changeaient la clé du compteur,
+        // il suffirait d'en glisser un différent à chaque essai pour ne jamais atteindre la limite.
+        describe('un champ inutile à la route ne remet pas le compteur à zéro', () => {
+            const decoys = (i) => ({
+                phone: `6880${String(i).padStart(5, '0')}`,
+                username: `leurre${i}`,
+                email: `leurre${i}@example.com`,
+                challengeToken: `leurre-${i}`,
+            });
+            const cases = [
+                // Route, limite, champ que la route utilise pour trouver le compte.
+                ['/register', 'sendCode', 'phone'],
+                ['/phone/request', 'sendCode', 'phone'],
+                ['/web/password/request', 'sendCode', 'phone'],
+                ['/web/resend', 'sendCode', 'challengeToken'],
+                ['/request-password-reset', 'sendCode', 'identifier'],
+                ['/phone/verify', 'checkSecret', 'phone'],
+                ['/web/login', 'checkSecret', 'phone'],
+                ['/web/password/reset', 'checkSecret', 'phone'],
+                ['/web/verify', 'checkSecret', 'challengeToken'],
+                ['/login', 'checkSecret', 'identifier'],
+                ['/verify-otp', 'checkSecret', 'identifier'],
+                ['/verify-reset-otp', 'checkSecret', 'identifier'],
+                ['/update-password', 'checkSecret', 'identifier'],
+            ];
+
+            test.each(cases)('%s (%s, vise %s)', async (route, kind, field) => {
+                const ip = visitor();
+                const index = cases.findIndex(([name]) => name === route);
+                const target = field === 'phone' ? `6970001${String(index).padStart(2, '0')}` : `cible-${index}`;
+                const send = (i) => post(`/api/auth${route}`, ip).send({
+                    identifier: `leurre${i}`, ...decoys(i), [field]: target, password: 'mauvais-secret', code: '000000', otp: '000000',
+                });
+                const reasons = [];
+                for (let i = 0; i <= LIMITS[kind]; i += 1) reasons.push((await send(i)).body.reason);
+                expect(reasons.slice(0, -1)).not.toContain('rate');
+                expect(reasons[LIMITS[kind]]).toBe('rate');
+            });
+        });
+
+        test('connexion par identifiant : le vrai mot de passe reste bloqué après trop d’essais avec des leurres', async () => {
+            const password = 'Bon-secret-2026';
+            await User.create({ name: 'Aline Test', email: 'aline.debit@example.com', username: 'aline_debit', phone: '+237691000003', password });
+            const ip = visitor();
+            const login = (body) => post('/api/auth/login', ip).send(body);
+            const identifier = 'aline.debit@example.com';
+            expect((await login({ identifier, password })).status).toBe(200);
+            const statuses = await times(LIMITS.checkSecret, (i) => login({ identifier, phone: `6880${String(i).padStart(5, '0')}`, password: 'faux' }));
+            expect(statuses).toEqual(Array(LIMITS.checkSecret).fill(401));
+            expect((await login({ identifier, phone: '688099999', password })).status).toBe(429);
+            // Majuscules et espaces : même compte, même compteur.
+            expect((await login({ identifier: ' Aline.Debit@Example.com ', password })).status).toBe(429);
+        });
+
+        test('connexion par nom d’utilisateur : le numéro ajouté à côté ne compte pas', async () => {
+            const ip = visitor();
+            const login = (i) => post('/api/auth/login', ip).send({ username: 'cible_username', phone: `6880${String(i).padStart(5, '0')}`, password: 'faux' });
+            const statuses = await times(LIMITS.checkSecret + 1, login);
+            expect(statuses).toEqual([...Array(LIMITS.checkSecret).fill(401), 429]);
+        });
+
+        test('un numéro écrit dans « identifier » compte avec le même numéro écrit dans « phone »', async () => {
+            const ip = visitor();
+            const login = (body) => post('/api/auth/login', ip).send({ ...body, password: 'faux' });
+            await times(LIMITS.checkSecret, (i) => login(i % 2 ? { identifier: '+237691000004' } : { phone: '6 91 00 00 04' }));
+            expect((await login({ identifier: '691000004' })).status).toBe(429);
+            // Une adresse e-mail qui contient ces chiffres n'est pas ce numéro.
+            expect((await login({ identifier: 'aline691000004@example.com' })).status).toBe(401);
         });
 
         test('les routes qui reçoivent des photos portent la limite « photos », comptée par compte', async () => {

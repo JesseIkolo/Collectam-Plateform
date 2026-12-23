@@ -86,6 +86,8 @@ Toutes les limites portent sur 15 minutes. Elles sont définies dans `server/mid
 | Inscription à la waitlist | 10 par heure | adresse | `POST /api/waiting-list` |
 
 - Envoi de code et essais comptent surtout par numéro visé : derrière un NAT d'opérateur, un abonné qui abuse ne bloque pas ses voisins. Le plafond par adresse, bien plus haut, arrête un robot qui change de numéro à chaque essai. Revers : quelqu'un peut épuiser les 10 essais d'un numéro et en bloquer la connexion pendant 15 minutes.
+- Chaque route déclare le champ qu'elle utilise pour trouver le compte : `sendCode(by.phone)`, `checkSecret(by.challenge)`, `checkSecret(by.login)`. Seul ce champ sert de clé, sinon un champ inutile, changé à chaque essai, suffirait à contourner la limite. Sans cible déclarée, le serveur refuse de démarrer.
+- Les anciennes routes (`/login`, `/verify-otp`…) acceptent l'e-mail, le nom d'utilisateur ou le numéro : chacun a son compteur, soit 30 essais au plus pour un même compte.
 - Le garde-fou compte par compte parce que beaucoup d'abonnés mobiles sortent par la même adresse (NAT des opérateurs) : une limite basse par adresse bloquerait des personnes qui n'ont rien fait.
 - Les limites par numéro restent en place en plus : 3 codes par heure et 3 essais par code (connexion par téléphone), blocage après 5 mots de passe faux (connexion web).
 - Une requête refusée reçoit un `429` avec `{ message, reason: "rate", retryAfter }` et l'en-tête `Retry-After`, en secondes. Les refus apparaissent dans `server/logs/access.log` : c'est là qu'on voit si un seuil est trop bas.

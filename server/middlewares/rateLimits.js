@@ -11,6 +11,7 @@ const { normalizeCameroonPhone } = require('../utils/phone');
 //   api          garde-fou général : par compte quand la personne est connectée, sinon par adresse.
 //   sendCode     routes qui font partir un code par WhatsApp : par numéro visé, plus un plafond large par adresse.
 //   checkSecret  routes où l'on propose un code ou un mot de passe : pareil, seuls les échecs comptent.
+//                Ces deux-là s'écrivent avec la cible de la route : sendCode(by.phone), checkSecret(by.login)…
 //   upload       routes qui reçoivent des photos : par compte.
 //
 // Pourquoi ne pas compter seulement par adresse : des centaines d'abonnés mobiles sortent par la même adresse
@@ -76,20 +77,26 @@ const byAccount = (req) => {
     return id ? `compte:${id}` : byAddress(req);
 };
 
-// Ce que vise la requête : le numéro (normalisé, pour que « 6 99… » et « +237 699… » comptent ensemble),
-// l'identifiant de connexion, ou le jeton de défi (haché : il ne doit pas rester en mémoire en clair).
-// Sans cible lisible, la requête sera refusée par la validation : seul le plafond par adresse s'applique.
-const digest = (value) => crypto.createHash('sha256').update(value).digest('hex').slice(0, 32);
-const targetOf = (req) => {
-    const body = req.body || {};
-    const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
-    const phone = text(body.phone);
-    if (phone) return `numéro:${normalizeCameroonPhone(phone) || phone.replace(/\s/g, '')}`;
-    const identifier = text(body.identifier) || text(body.email) || text(body.username);
-    if (identifier) return `identifiant:${normalizeCameroonPhone(identifier) || identifier.toLowerCase()}`;
-    const challenge = text(body.challengeToken);
-    if (challenge) return `défi:${digest(challenge)}`;
-    return null;
+// Ce que vise la requête. Chaque route déclare le champ qu'elle utilise pour trouver le compte, et lui seul compte :
+// si le compteur lisait un autre champ, il suffirait d'y mettre une valeur différente à chaque essai pour ne jamais
+// atteindre la limite. Sans cible lisible, la validation refuse la requête : seul le plafond par adresse s'applique.
+const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
+// Normalisé, pour que « 6 99… » et « +237 699… » comptent ensemble.
+const phoneKey = (phone) => `numéro:${normalizeCameroonPhone(phone) || phone.replace(/\s/g, '')}`;
+const by = {
+    // Routes qui cherchent le compte par `phone`.
+    phone: ({ phone }) => (text(phone) ? phoneKey(text(phone)) : null),
+    // Routes qui lisent le compte dans le jeton de défi. Haché : il ne doit pas rester en mémoire en clair.
+    challenge: ({ challengeToken }) => (text(challengeToken)
+        ? `défi:${crypto.createHash('sha256').update(text(challengeToken)).digest('hex').slice(0, 32)}`
+        : null),
+    // Anciennes routes : même ordre que findUserByIdentifier (controllers/authController.js).
+    login: ({ identifier, username, phone }) => {
+        const value = text(identifier) || text(username) || text(phone);
+        if (!value) return null;
+        // Un numéro compte avec les autres routes ; une adresse e-mail qui contient des chiffres n'en est pas un.
+        return /^[\d\s+().-]+$/.test(value) ? phoneKey(value) : `identifiant:${value.toLowerCase()}`;
+    },
 };
 
 // Réponse 429 : même forme que les autres erreurs de l'API. `retryAfter` est en secondes, comme l'en-tête Retry-After.
@@ -103,42 +110,36 @@ const refuse = (message) => (req, res) => {
 const create = (limits = {}, { skip = () => false } = {}) => {
     const max = { ...LIMITS, ...limits };
     const limiter = (options) => rateLimit({ windowMs: WINDOW_MS, standardHeaders: true, legacyHeaders: false, skip, ...options });
+    // Deux limiteurs par route : le plafond par adresse d'abord, puis la limite par cible, dont les en-têtes RateLimit-*
+    // sont ceux que le client reçoit. Les routes d'une même famille partagent les mêmes compteurs.
+    const targets = new WeakMap();
+    const targeted = (addressOptions, targetOptions) => {
+        const address = limiter({ keyGenerator: byAddress, ...addressOptions });
+        const target = limiter({ keyGenerator: (req) => targets.get(req), skip: (req) => skip(req) || !targets.get(req), ...targetOptions });
+        return (targetOf) => {
+            // Oublier la cible ferait sauter la limite sans bruit : le serveur refuse de démarrer.
+            if (typeof targetOf !== 'function') throw new TypeError('Limite de débit : indiquez ce que la route vise (by.phone, by.login ou by.challenge).');
+            const aim = (req, res, next) => {
+                targets.set(req, targetOf(req.body || {}));
+                next();
+            };
+            return [aim, address, target];
+        };
+    };
     return {
         api: limiter({
             limit: (req) => (accountOf(req) ? max.apiByAccount : max.apiByAddress),
             keyGenerator: byAccount,
             handler: refuse('Trop de requêtes. Patientez quelques minutes, puis réessayez.'),
         }),
-        // Deux limiteurs par route : le plafond par adresse d'abord, puis la limite par cible,
-        // dont les en-têtes RateLimit-* sont ceux que le client reçoit.
-        sendCode: [
-            limiter({
-                limit: max.sendCodeByAddress,
-                keyGenerator: byAddress,
-                handler: refuse('Trop de codes demandés depuis cette connexion. Réessayez dans quelques minutes.'),
-            }),
-            limiter({
-                limit: max.sendCode,
-                keyGenerator: targetOf,
-                skip: (req) => skip(req) || !targetOf(req),
-                handler: refuse('Trop de codes demandés pour ce numéro. Réessayez dans quelques minutes.'),
-            }),
-        ],
-        checkSecret: [
-            limiter({
-                limit: max.checkSecretByAddress,
-                keyGenerator: byAddress,
-                skipSuccessfulRequests: true,
-                handler: refuse('Trop d’essais depuis cette connexion. Réessayez dans quelques minutes.'),
-            }),
-            limiter({
-                limit: max.checkSecret,
-                keyGenerator: targetOf,
-                skipSuccessfulRequests: true,
-                skip: (req) => skip(req) || !targetOf(req),
-                handler: refuse('Trop d’essais pour ce compte. Réessayez dans quelques minutes.'),
-            }),
-        ],
+        sendCode: targeted(
+            { limit: max.sendCodeByAddress, handler: refuse('Trop de codes demandés depuis cette connexion. Réessayez dans quelques minutes.') },
+            { limit: max.sendCode, handler: refuse('Trop de codes demandés pour ce numéro. Réessayez dans quelques minutes.') },
+        ),
+        checkSecret: targeted(
+            { limit: max.checkSecretByAddress, skipSuccessfulRequests: true, handler: refuse('Trop d’essais depuis cette connexion. Réessayez dans quelques minutes.') },
+            { limit: max.checkSecret, skipSuccessfulRequests: true, handler: refuse('Trop d’essais pour ce compte. Réessayez dans quelques minutes.') },
+        ),
         upload: limiter({
             limit: max.upload,
             keyGenerator: byAccount,
@@ -156,7 +157,7 @@ module.exports = {
     WINDOW_MS,
     LIMITS,
     clientKey,
-    targetOf,
+    by,
     create,
     setEnabled(value) { enabled = Boolean(value); },
 };
